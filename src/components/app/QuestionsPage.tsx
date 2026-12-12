@@ -1,7 +1,9 @@
 "use client";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
+import { ArrowRight, CheckCircle2, ExternalLink } from "lucide-react";
 import { Badge, Button, buttonStyles, Card, Input, Label, Notice } from "@/components/ui";
+import { PageHeader, PageSkeleton } from "./Shell";
 import { api, usd } from "./client";
 import { useWorkspace } from "./WorkspaceContext";
 
@@ -19,20 +21,26 @@ export function QuestionsPage({ id }: { id: string }) {
   const load = useCallback(async () => setQs((await api<{ questions: Q[] }>(`/api/w/${id}/questions`)).questions), [id]);
   useEffect(() => { void load(); }, [load, tick]);
 
-  if (!qs) return <p className="text-muted">Loading...</p>;
+  if (!qs) return <PageSkeleton />;
   const open = qs.filter((q) => !q.answer);
   const done = qs.filter((q) => q.answer);
 
   return (
-    <div className="mx-auto max-w-2xl space-y-6">
-      <div>
-        <h1 className="text-2xl font-semibold tracking-tight">Questions</h1>
-        <p className="mt-1 text-muted">{open.length ? `${open.length} left. Most important first. If you don't know, pick "Not sure" and we'll use the cautious default.` : "Nothing left to answer."}</p>
-      </div>
+    <div className="mx-auto max-w-3xl">
+      <PageHeader title="Questions" description={open.length ? `${open.length} left, most important first. If you don't know, pick "Not sure" and we'll use the cautious default.` : "Nothing left to answer."} />
+      {qs.length > 0 && (
+        <div className="mb-6 flex items-center gap-3">
+          <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-ink/[0.06]"><div className="h-full rounded-full bg-accent transition-[width] duration-500" style={{ width: `${(done.length / qs.length) * 100}%` }} /></div>
+          <span className="num text-xs text-muted">{done.length} of {qs.length} answered</span>
+        </div>
+      )}
+      <div className="space-y-5">
       {open.length === 0 && (
-        <Card className="p-6">
-          <p>All answered. We&apos;ll recalculate and the results will be ready for review shortly.</p>
-          <Link href={`/w/${id}/review`} className={buttonStyles({ className: "mt-4" })}>Go to review</Link>
+        <Card className="flex flex-col items-center px-6 py-12 text-center">
+          <CheckCircle2 className="h-10 w-10 text-accent" />
+          <p className="mt-4 text-lg font-semibold">All answered</p>
+          <p className="mt-1 text-sm text-muted">We&apos;ll recalculate and the results will be ready for review shortly.</p>
+          <Link href={`/w/${id}/review`} className={buttonStyles({ className: "mt-6" })}>Go to review<ArrowRight className="h-4 w-4" /></Link>
         </Card>
       )}
       {open.map((q, i) => <QuestionCard key={q.id} id={id} q={q} first={i === 0} onAnswered={async () => { await load(); await refresh(); }} />)}
@@ -51,6 +59,7 @@ export function QuestionsPage({ id }: { id: string }) {
           )}
         </div>
       )}
+      </div>
     </div>
   );
 }
@@ -78,20 +87,20 @@ function QuestionCard({ id, q, first, onAnswered }: { id: string; q: Q; first: b
   }
 
   return (
-    <Card className={first ? "border-accent/40 p-6 shadow-sm" : "p-6"}>
+    <Card className={first ? "p-6 shadow-raised ring-1 ring-accent/25 sm:p-7" : "p-6 sm:p-7"}>
       <form onSubmit={submit}>
         <fieldset>
-          <legend className="font-medium">{q.prompt}</legend>
+          <legend className="text-[17px] font-semibold leading-snug tracking-tight">{q.prompt}</legend>
           {q.tx && (
-            <div className="mt-3 rounded-md bg-bg px-3 py-2 text-xs text-muted">
+            <div className="mt-3 flex flex-wrap items-center gap-x-1 rounded-lg bg-subtle px-3 py-2 text-xs text-muted ring-1 ring-line">
               {q.tx.date} · {q.tx.chain}
               {q.tx.legs.map((l, i) => <span key={i}> · {l.direction === "out" ? "sent" : "received"} {l.amount} {l.symbol}{l.valueUsd ? ` (${usd(l.valueUsd)})` : ""}</span>)}
-              {q.tx.explorer && <> · <a href={q.tx.explorer} target="_blank" rel="noopener noreferrer" className="underline">View on explorer</a></>}
+              {q.tx.explorer && <> · <a href={q.tx.explorer} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 underline underline-offset-2 hover:text-ink">View on explorer<ExternalLink className="h-3 w-3" /></a></>}
             </div>
           )}
           <div className="mt-4 space-y-2">
             {q.options.map((o) => (
-              <label key={o.value} className={`flex cursor-pointer items-start gap-3 rounded-md border px-3 py-2.5 text-sm ${choice === o.value ? "border-accent bg-accent-soft" : "border-line hover:bg-bg"}`}>
+              <label key={o.value} className={`flex min-h-11 cursor-pointer items-start gap-3 rounded-lg border px-3.5 py-3 text-sm transition-colors ${choice === o.value ? "border-accent bg-accent-soft/70 ring-1 ring-accent/30" : "border-line hover:border-line-strong hover:bg-subtle/60"}`}>
                 <input type="radio" name={`q-${q.id}`} value={o.value} checked={choice === o.value} onChange={() => setChoice(o.value)} className="mt-0.5 accent-[var(--color-accent)]" />
                 <span>
                   {o.label}
@@ -114,7 +123,7 @@ function QuestionCard({ id, q, first, onAnswered }: { id: string; q: Q; first: b
           </div>
         )}
         {error && <Notice tone="bad" className="mt-4">{error}</Notice>}
-        <Button type="submit" className="mt-4" disabled={!opt || busy}>{busy ? "Saving..." : "Save answer"}</Button>
+        <Button type="submit" className="mt-5" disabled={!opt || busy}>{busy ? "Saving..." : "Save answer"}</Button>
       </form>
     </Card>
   );

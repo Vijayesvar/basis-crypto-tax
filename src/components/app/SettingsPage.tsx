@@ -1,7 +1,8 @@
 "use client";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { Button, Card, Input, Label, Notice, Select } from "@/components/ui";
+import { Button, Card, CardHeader, Input, Label, Notice, Select } from "@/components/ui";
+import { PageHeader, PageSkeleton } from "./Shell";
 import { api } from "./client";
 import { useWorkspace } from "./WorkspaceContext";
 
@@ -21,7 +22,7 @@ export function SettingsPage({ id }: { id: string }) {
   const [confirmDelete, setConfirmDelete] = useState(false);
 
   useEffect(() => { void api<{ settings: S }>(`/api/w/${id}/settings`).then((r) => setS(r.settings)); }, [id]);
-  if (!s) return <p className="text-muted">Loading...</p>;
+  if (!s) return <PageSkeleton />;
   const set = <K extends keyof S>(k: K, v: S[K]) => setS({ ...s, [k]: v });
 
   async function save() {
@@ -50,12 +51,11 @@ export function SettingsPage({ id }: { id: string }) {
   }
 
   return (
-    <div className="mx-auto max-w-2xl space-y-6">
-      <div>
-        <h1 className="text-2xl font-semibold tracking-tight">Settings</h1>
-        <p className="mt-1 text-sm text-muted">Some crypto tax treatments are debated. Ask your tax professional if unsure.</p>
-      </div>
-      <Card className="divide-y divide-line">
+    <div className="mx-auto max-w-3xl space-y-6">
+      <PageHeader title="Settings" description="Some crypto tax treatments are debated. Ask your tax professional if unsure." />
+      <Card>
+      <CardHeader title="Tax treatment" description="Changes recalculate your results and un-approve them." />
+      <div className="divide-y divide-line">
         <Row label="Tax year" help="Reports cover this calendar year. Earlier history is still read to work out cost basis.">
           <Select value={s.taxYear} onChange={(e) => set("taxYear", Number(e.target.value))} aria-label="Tax year">{YEARS.map((y) => <option key={y}>{y}</option>)}</Select>
         </Row>
@@ -75,12 +75,15 @@ export function SettingsPage({ id }: { id: string }) {
         <Row label="Spam threshold" help="A token sent to at least this many addresses in one transaction is treated as spam.">
           <Input type="number" min={2} value={s.spamThresholdRecipients} onChange={(e) => set("spamThresholdRecipients", Number(e.target.value) || 20)} className="w-24" aria-label="Spam threshold" />
         </Row>
+      </div>
+      <div className="flex items-center gap-3 border-t border-line bg-subtle/40 px-6 py-4">
+        {msg && <Notice tone={msg.tone} className="flex-1 py-2">{msg.text}</Notice>}
+        <Button onClick={save} disabled={busy} className="ml-auto">{busy ? "Saving..." : "Save settings"}</Button>
+      </div>
       </Card>
-      {msg && <Notice tone={msg.tone}>{msg.text}</Notice>}
-      <Button onClick={save} disabled={busy}>Save settings</Button>
 
-      <Card className="border-bad/30 p-6">
-        <h2 className="font-semibold text-bad">Delete workspace</h2>
+      <Card className="border-bad/25 p-6">
+        <h2 className="text-[15px] font-semibold text-bad">Delete workspace</h2>
         <p className="mt-1 text-sm text-muted">Deletes every wallet, upload, answer and report in this workspace. This can&apos;t be undone.</p>
         {confirmDelete ? (
           <div className="mt-4 flex gap-3">
@@ -97,8 +100,8 @@ export function SettingsPage({ id }: { id: string }) {
 
 function Row({ label, help, children }: { label: string; help: string; children: React.ReactNode }) {
   return (
-    <div className="flex flex-col gap-3 p-5 sm:flex-row sm:items-center">
-      <div className="flex-1"><Label>{label}</Label><p className="mt-0.5 text-xs text-muted">{help}</p></div>
+    <div className="flex flex-col gap-3 px-6 py-5 sm:flex-row sm:items-center sm:gap-8">
+      <div className="flex-1"><Label className="text-sm text-ink">{label}</Label><p className="mt-1 max-w-md text-[13px] leading-relaxed text-muted">{help}</p></div>
       {children}
     </div>
   );

@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
+import { ArrowRight, FlaskConical, Wallet } from "lucide-react";
 import { Button, Card, Notice } from "@/components/ui";
 import { api } from "@/components/app/client";
 
@@ -33,18 +34,20 @@ export function StartWorkspace({ liveReady }: { liveReady: boolean }) {
   }, [params]);
 
   return (
-    <div className="mt-8 grid gap-4 sm:grid-cols-2">
-      <Card className="flex flex-col p-6">
-        <h2 className="font-semibold">Try the demo</h2>
-        <p className="mt-2 flex-1 text-sm text-muted">A sample year with 4 wallets on Ethereum, Base and Solana plus a Coinbase export. Nothing real is read.</p>
-        <Button className="mt-6" onClick={() => start(true)} disabled={busy !== ""}>{busy === "demo" ? "Setting up..." : "Open the demo"}</Button>
+    <div className="mt-10 grid gap-4 md:grid-cols-2">
+      <Card className="flex flex-col p-7 shadow-raised ring-1 ring-accent/20">
+        <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-accent-soft text-accent ring-1 ring-accent/15"><FlaskConical className="h-5 w-5" /></span>
+        <h2 className="mt-6 text-lg font-semibold tracking-tight">Try the demo</h2>
+        <p className="mt-2 flex-1 text-[15px] leading-relaxed text-muted">A sample year with 4 wallets on Ethereum, Base and Solana plus a Coinbase export. Nothing real is read.</p>
+        <Button size="lg" className="mt-7" onClick={() => start(true)} disabled={busy !== ""}>{busy === "demo" ? "Setting up..." : <>Open the demo<ArrowRight className="h-4 w-4" /></>}</Button>
       </Card>
-      <Card className="flex flex-col p-6">
-        <h2 className="font-semibold">Start with your own data</h2>
-        <p className="mt-2 flex-1 text-sm text-muted">Add public wallet addresses and exchange CSV exports. We never ask for keys.</p>
-        <Button className="mt-6" variant="secondary" onClick={() => start(false)} disabled={busy !== "" || !liveReady}>{busy === "new" ? "Creating..." : "Start a workspace"}</Button>
+      <Card className="flex flex-col p-7">
+        <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-subtle text-ink-2 ring-1 ring-line"><Wallet className="h-5 w-5" /></span>
+        <h2 className="mt-6 text-lg font-semibold tracking-tight">Start with your own data</h2>
+        <p className="mt-2 flex-1 text-[15px] leading-relaxed text-muted">Add public wallet addresses and exchange CSV exports. We never ask for keys.</p>
+        <Button size="lg" className="mt-7" variant="secondary" onClick={() => start(false)} disabled={busy !== "" || !liveReady}>{busy === "new" ? "Creating..." : liveReady ? "Start a workspace" : "Not available yet"}</Button>
       </Card>
-      {error && <Notice tone="bad" className="sm:col-span-2">{error}</Notice>}
+      {error && <Notice tone="bad" className="md:col-span-2">{error}</Notice>}
     </div>
   );
 }

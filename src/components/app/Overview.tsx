@@ -2,7 +2,9 @@
 import Link from "next/link";
 import { useRef, useState } from "react";
 import { EVM_CHAINS, chainLabel } from "@/config/app";
-import { Badge, Button, buttonStyles, Card, Input, Label, Notice, Progress, Select } from "@/components/ui";
+import { ArrowRight, FileUp, Play, RotateCcw, Trash2, Wallet } from "lucide-react";
+import { Badge, Button, buttonStyles, Card, CardHeader, Input, Label, Notice, Progress, Select } from "@/components/ui";
+import { PageHeader } from "./Shell";
 import { api, isRunning, STATUS_TEXT } from "./client";
 import { useWorkspace } from "./WorkspaceContext";
 
@@ -38,80 +40,98 @@ export function Overview({ id }: { id: string }) {
     }
   }
 
+  const canRun = !running && ws.status !== "error";
   return (
-    <div className="grid gap-6 lg:grid-cols-[1fr_340px]">
-      <div className="space-y-6">
-        {ws.setupProblems.length > 0 && (
-          <Notice tone="warn">Live data isn&apos;t configured on this server (missing {ws.setupProblems.join(", ")}). Runs will fail until it is.</Notice>
-        )}
-
-        <Card className="p-6">
-          <div className="flex flex-wrap items-center gap-3">
-            <h2 className="text-lg font-semibold">{STATUS_TEXT[ws.status]}</h2>
-            {ws.status === "approved" && <Badge tone="accent">Approved</Badge>}
-          </div>
-          {running && (
-            <div className="mt-4 space-y-2">
-              <Progress value={pct} />
-              <p className="text-sm text-muted">{ws.progress?.message || "Working..."}</p>
-            </div>
-          )}
-          {ws.status === "error" && (
-            <div className="mt-4 space-y-3">
-              <Notice tone="bad">{ws.lastError ?? "The run stopped."}</Notice>
-              <Button onClick={() => act(() => api(`/api/w/${id}/retry`, { method: "POST" }))} disabled={busy}>Retry</Button>
-            </div>
-          )}
-          <dl className="mt-6 grid grid-cols-3 gap-4 text-center">
-            <Stat label="Transactions found" value={ws.counts.transactions} />
-            <Stat label="Auto-classified" value={ws.counts.autoClassified} />
-            <Stat label="Questions waiting" value={ws.counts.questionsWaiting} />
-          </dl>
-          <div className="mt-6 flex flex-wrap gap-3">
-            {(ws.status === "created" || (!running && ws.status !== "error")) && (
+    <>
+      <PageHeader
+        title={ws.isDemo ? "Demo workspace" : "Workspace"}
+        description="Add wallets and exchange exports, then run. We'll ask only what we can't work out."
+        actions={
+          <>
+            {canRun && (
               <Button onClick={() => act(() => api(`/api/w/${id}/run`, { method: "POST" }))} disabled={busy || ws.sources.length === 0} variant={ws.status === "created" ? "primary" : "secondary"}>
-                {ws.status === "created" ? "Run" : "Run again"}
+                <Play className="h-4 w-4" />{ws.status === "created" ? "Run" : "Run again"}
               </Button>
             )}
-            {ws.counts.questionsWaiting > 0 && <Link href={`/w/${id}/questions`} className={buttonStyles()}>Answer {ws.counts.questionsWaiting} question{ws.counts.questionsWaiting === 1 ? "" : "s"}</Link>}
-            {(ws.status === "ready_for_review" || ws.status === "approved") && <Link href={`/w/${id}/review`} className={buttonStyles()}>Review results</Link>}
-          </div>
-          {ws.sources.length === 0 && <p className="mt-3 text-sm text-muted">Add a wallet or a CSV export to start.</p>}
-        </Card>
-
-        <Card className="p-6">
-          <h2 className="text-lg font-semibold">Sources</h2>
-          {ws.sources.length === 0 ? <p className="mt-2 text-sm text-muted">Nothing added yet.</p> : (
-            <ul className="mt-4 divide-y divide-line">
-              {ws.sources.map((s) => (
-                <li key={s.id} className="flex items-center gap-3 py-3 text-sm">
-                  <div className="min-w-0 flex-1">
-                    <p className="font-medium">{s.label}</p>
-                    <p className="truncate text-xs text-muted">{s.address ? `${s.chain ? chainLabel(s.chain) : ""} · ${s.address}` : s.kind === "csv_coinbase" ? "Coinbase CSV" : "CSV upload"}</p>
-                  </div>
-                  {s.fetchDone ? <Badge>Read</Badge> : <Badge tone="warn">Not read yet</Badge>}
-                  {!running && <Button size="sm" variant="ghost" aria-label={`Remove ${s.label}`} onClick={() => act(() => api(`/api/w/${id}/sources/${s.id}`, { method: "DELETE" }))}>Remove</Button>}
-                </li>
-              ))}
-            </ul>
+            {ws.counts.questionsWaiting > 0 && <Link href={`/w/${id}/questions`} className={buttonStyles()}>Answer {ws.counts.questionsWaiting} question{ws.counts.questionsWaiting === 1 ? "" : "s"}<ArrowRight className="h-4 w-4" /></Link>}
+            {(ws.status === "ready_for_review" || ws.status === "approved") && <Link href={`/w/${id}/review`} className={buttonStyles({ variant: "accent" })}>Review results<ArrowRight className="h-4 w-4" /></Link>}
+          </>
+        }
+      />
+      <div className="grid gap-6 lg:grid-cols-[1fr_360px]">
+        <div className="min-w-0 space-y-6">
+          {ws.setupProblems.length > 0 && (
+            <Notice tone="warn">Live data isn&apos;t configured on this server (missing {ws.setupProblems.join(", ")}). Runs will fail until it is.</Notice>
           )}
-        </Card>
-        {msg && <Notice tone={msg.tone}>{msg.text}</Notice>}
-      </div>
 
-      <div className="space-y-6">
-        <AddWallet id={id} disabled={running} onDone={(t) => act(async () => {}, t)} onError={(t) => setMsg({ tone: "bad", text: t })} />
-        <UploadCsv id={id} disabled={running} onDone={(t) => act(async () => {}, t)} onError={(t) => setMsg({ tone: "bad", text: t })} />
+          <Card className="overflow-hidden">
+            <div className="p-6">
+              <div className="flex flex-wrap items-center gap-3">
+                <p className="text-[13px] font-medium text-muted">Status</p>
+                <Badge tone={ws.status === "error" ? "bad" : ws.status === "awaiting_answers" ? "warn" : ws.status === "created" ? "neutral" : "accent"} dot>{STATUS_TEXT[ws.status]}</Badge>
+              </div>
+              {running && (
+                <div className="mt-5 space-y-2.5">
+                  <Progress value={pct} />
+                  <div className="flex justify-between text-sm"><span className="text-muted">{ws.progress?.message || "Working..."}</span><span className="num text-faint">{Math.round(pct)}%</span></div>
+                </div>
+              )}
+              {ws.status === "error" && (
+                <div className="mt-5 space-y-3">
+                  <Notice tone="bad">{ws.lastError ?? "The run stopped."}</Notice>
+                  <Button onClick={() => act(() => api(`/api/w/${id}/retry`, { method: "POST" }))} disabled={busy}><RotateCcw className="h-4 w-4" />Retry</Button>
+                </div>
+              )}
+              {ws.sources.length === 0 && <p className="mt-4 text-sm text-muted">Add a wallet or a CSV export to start.</p>}
+            </div>
+            <dl className="grid grid-cols-3 divide-x divide-line border-t border-line bg-subtle/40">
+              <Stat label="Transactions found" value={ws.counts.transactions} />
+              <Stat label="Auto-classified" value={ws.counts.autoClassified} />
+              <Stat label="Questions waiting" value={ws.counts.questionsWaiting} highlight={ws.counts.questionsWaiting > 0} />
+            </dl>
+          </Card>
+
+          <Card>
+            <CardHeader title="Sources" description={`${ws.sources.length} connected`} />
+            {ws.sources.length === 0 ? (
+              <div className="px-6 py-10 text-center">
+                <Wallet className="mx-auto h-8 w-8 text-faint" />
+                <p className="mt-3 text-sm font-medium">No sources yet</p>
+                <p className="mt-1 text-sm text-muted">Add a public wallet address or upload an exchange CSV.</p>
+              </div>
+            ) : (
+              <ul className="divide-y divide-line">
+                {ws.sources.map((s) => (
+                  <li key={s.id} className="flex items-center gap-3 px-6 py-3.5 text-sm">
+                    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-subtle text-[13px] font-semibold text-ink-2 ring-1 ring-line">{s.address ? (s.chain ?? "?").slice(0, 2).toUpperCase() : "CSV"}</span>
+                    <div className="min-w-0 flex-1">
+                      <p className="font-medium">{s.label}</p>
+                      <p className="truncate font-mono text-xs text-faint">{s.address ? `${s.chain ? chainLabel(s.chain) : ""} · ${s.address}` : s.kind === "csv_coinbase" ? "Coinbase CSV" : "CSV upload"}</p>
+                    </div>
+                    {s.fetchDone ? <Badge tone="accent" dot>Read</Badge> : <Badge tone="warn" dot>Not read yet</Badge>}
+                    {!running && <Button size="sm" variant="ghost" className="h-9 w-9 px-0" aria-label={`Remove ${s.label}`} onClick={() => act(() => api(`/api/w/${id}/sources/${s.id}`, { method: "DELETE" }))}><Trash2 className="h-4 w-4 text-faint" /></Button>}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Card>
+          {msg && <Notice tone={msg.tone}>{msg.text}</Notice>}
+        </div>
+
+        <div className="space-y-6">
+          <AddWallet id={id} disabled={running} onDone={(t) => act(async () => {}, t)} onError={(t) => setMsg({ tone: "bad", text: t })} />
+          <UploadCsv id={id} disabled={running} onDone={(t) => act(async () => {}, t)} onError={(t) => setMsg({ tone: "bad", text: t })} />
+        </div>
       </div>
-    </div>
+    </>
   );
 }
 
-function Stat({ label, value }: { label: string; value: number }) {
+function Stat({ label, value, highlight }: { label: string; value: number; highlight?: boolean }) {
   return (
-    <div className="rounded-md bg-bg px-2 py-3">
-      <dd className="num text-2xl font-semibold">{value}</dd>
-      <dt className="mt-1 text-xs text-muted">{label}</dt>
+    <div className="px-6 py-5">
+      <dt className="text-xs text-muted">{label}</dt>
+      <dd className={`num mt-1 text-[28px] font-semibold tracking-tight ${highlight ? "text-warn" : ""}`}>{value}</dd>
     </div>
   );
 }
@@ -139,10 +159,9 @@ function AddWallet({ id, disabled, onDone, onError }: { id: string; disabled: bo
   }
 
   return (
-    <Card className="p-6">
-      <h2 className="font-semibold">Add a wallet</h2>
-      <p className="mt-1 text-xs text-muted">Public address only. Never paste a private key or seed phrase.</p>
-      <form onSubmit={submit} className="mt-4 space-y-3">
+    <Card>
+      <CardHeader title="Add a wallet" description="Public address only. Never paste a private key or seed phrase." />
+      <form onSubmit={submit} className="space-y-4 p-6">
         <div className="space-y-1">
           <Label htmlFor="addr">Address</Label>
           <Input id="addr" value={address} onChange={(e) => setAddress(e.target.value)} placeholder="0x... or a Solana address" autoComplete="off" spellCheck={false} />
@@ -165,7 +184,7 @@ function AddWallet({ id, disabled, onDone, onError }: { id: string; disabled: bo
             </div>
           </fieldset>
         )}
-        <Button type="submit" disabled={disabled || busy || !address.trim() || (kind === "evm" && chains.length === 0)} className="w-full">{busy ? "Adding..." : "Add wallet"}</Button>
+        <Button type="submit" disabled={disabled || busy || !address.trim() || (kind === "evm" && chains.length === 0)} className="w-full"><Wallet className="h-4 w-4" />{busy ? "Adding..." : "Add wallet"}</Button>
       </form>
     </Card>
   );
@@ -197,9 +216,9 @@ function UploadCsv({ id, disabled, onDone, onError }: { id: string; disabled: bo
   }
 
   return (
-    <Card className="p-6">
-      <h2 className="font-semibold">Upload an exchange CSV</h2>
-      <form onSubmit={submit} className="mt-4 space-y-3">
+    <Card>
+      <CardHeader title="Upload an exchange CSV" description="Coinbase history or our generic template. Max 10 MB." />
+      <form onSubmit={submit} className="space-y-4 p-6">
         <div className="space-y-1">
           <Label htmlFor="csvkind">Format</Label>
           <Select id="csvkind" value={kind} onChange={(e) => setKind(e.target.value)} className="w-full">
@@ -207,8 +226,8 @@ function UploadCsv({ id, disabled, onDone, onError }: { id: string; disabled: bo
             <option value="csv_generic">Generic template</option>
           </Select>
         </div>
-        <input ref={file} type="file" accept=".csv,text/csv" aria-label="CSV file" className="block w-full text-sm file:mr-3 file:rounded-md file:border file:border-line file:bg-surface file:px-3 file:py-1.5" />
-        <Button type="submit" variant="secondary" disabled={disabled || busy} className="w-full">{busy ? "Uploading..." : "Upload"}</Button>
+        <input ref={file} type="file" accept=".csv,text/csv" aria-label="CSV file" className="block w-full rounded-lg border border-dashed border-line-strong bg-subtle/50 p-3 text-sm text-muted file:mr-3 file:rounded-md file:border-0 file:bg-surface file:px-3 file:py-1.5 file:text-sm file:font-medium file:text-ink file:shadow-card file:ring-1 file:ring-line" />
+        <Button type="submit" variant="secondary" disabled={disabled || busy} className="w-full"><FileUp className="h-4 w-4" />{busy ? "Uploading..." : "Upload"}</Button>
         <a href="/template.csv" download className="block text-xs text-muted underline hover:text-ink">Download the generic CSV template</a>
       </form>
     </Card>

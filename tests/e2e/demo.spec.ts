@@ -12,10 +12,10 @@ test("landing page shows the core copy and no hype words", async ({ page }) => {
 test("demo: run, answer questions, review, approve, download", async ({ page }) => {
   await page.goto("/app?demo=1");
   await page.waitForURL(/\/w\/[0-9a-f-]{36}$/);
-  await expect(page.getByText("Bookmark this private link")).toBeVisible();
+  await expect(page.getByText("Bookmark your private link")).toBeVisible();
   await expect(page.getByText("Waiting for your answers").first()).toBeVisible({ timeout: 60_000 });
 
-  await page.getByRole("link", { name: /Questions/ }).click();
+  await page.getByRole("link", { name: /^Questions/ }).click();
   await expect(page.getByRole("button", { name: "Save answer" }).first()).toBeVisible();
   for (let i = 0; i < 6; i++) {
     const card = page.locator("form").filter({ has: page.getByRole("button", { name: "Save answer" }) }).first();
@@ -29,6 +29,7 @@ test("demo: run, answer questions, review, approve, download", async ({ page }) 
   await expect(page.getByText("Nothing left to answer.")).toBeVisible({ timeout: 30_000 });
 
   await page.getByRole("link", { name: "Go to review" }).click();
+  await page.waitForURL(/\/review$/);
   await expect(page.getByText("Ready for review").first()).toBeVisible({ timeout: 60_000 });
   await expect(page.getByText("Software output, not tax advice.").first()).toBeVisible();
   const draft = await page.request.get(page.url().replace("/review", "").replace("/w/", "/api/w/") + "/reports/form8949");

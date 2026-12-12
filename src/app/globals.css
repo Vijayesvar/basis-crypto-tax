@@ -1,24 +1,76 @@
 @import "tailwindcss";
 
 @theme {
-  --color-bg: #f7f7f5;
+  /* Surfaces */
+  --color-bg: #fafaf8;
   --color-surface: #ffffff;
-  --color-ink: #1c1d1f;
-  --color-muted: #63666b;
-  --color-line: #e4e4e0;
-  --color-accent: #116a5b;
-  --color-accent-ink: #0b4d42;
-  --color-accent-soft: #e6f2ef;
-  --color-warn: #9a5b00;
-  --color-warn-soft: #fdf3e2;
-  --color-bad: #a8322a;
-  --color-bad-soft: #fbeceb;
-  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --color-subtle: #f3f3f0;
+  --color-ink: #0b0d12;
+  --color-ink-2: #2a2e37;
+  --color-muted: #5d6270;
+  --color-faint: #8a8f9c;
+  --color-line: #e6e6e2;
+  --color-line-strong: #d4d4cf;
+
+  /* Brand: one deep green, used sparingly */
+  --color-accent: #0d6b58;
+  --color-accent-ink: #084c3f;
+  --color-accent-soft: #e8f3ef;
+  --color-accent-bright: #3ddc97;
+
+  /* Dark bands */
+  --color-night: #0a0e13;
+  --color-night-2: #121821;
+  --color-night-line: #222b36;
+
+  /* Status */
+  --color-warn: #8a5300;
+  --color-warn-soft: #fdf4e3;
+  --color-bad: #b42318;
+  --color-bad-soft: #fdecea;
+
+  --font-sans: var(--font-geist), ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+  --shadow-card: 0 1px 2px rgb(11 13 18 / 0.04), 0 1px 1px rgb(11 13 18 / 0.03);
+  --shadow-raised: 0 1px 2px rgb(11 13 18 / 0.05), 0 8px 24px -6px rgb(11 13 18 / 0.10);
+  --shadow-float: 0 2px 4px rgb(11 13 18 / 0.04), 0 24px 64px -16px rgb(11 13 18 / 0.22);
+
+  --animate-rise: rise 0.6s cubic-bezier(0.22, 1, 0.36, 1) both;
+  @keyframes rise {
+    from { opacity: 0; transform: translateY(12px); }
+    to { opacity: 1; transform: none; }
+  }
 }
 
-html { background: var(--color-bg); color: var(--color-ink); }
-body { font-family: var(--font-sans); -webkit-font-smoothing: antialiased; }
+html { background: var(--color-bg); color: var(--color-ink); scroll-behavior: smooth; }
+body { font-family: var(--font-sans); -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; font-feature-settings: "ss01", "cv11"; }
 .num { font-variant-numeric: tabular-nums; }
-::selection { background: var(--color-accent-soft); }
-:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+::selection { background: var(--color-accent-soft); color: var(--color-accent-ink); }
+:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; border-radius: 6px; }
+button, a, summary, [role="button"], label:has(input) { cursor: pointer; }
+button:disabled { cursor: not-allowed; }
+
+/* Fine grid used behind the hero and dark bands */
+.bg-grid {
+  background-image: linear-gradient(to right, rgb(11 13 18 / 0.045) 1px, transparent 1px), linear-gradient(to bottom, rgb(11 13 18 / 0.045) 1px, transparent 1px);
+  background-size: 48px 48px;
+}
+.bg-grid-night {
+  background-image: linear-gradient(to right, rgb(255 255 255 / 0.05) 1px, transparent 1px), linear-gradient(to bottom, rgb(255 255 255 / 0.05) 1px, transparent 1px);
+  background-size: 48px 48px;
+}
+.mask-fade-b { mask-image: linear-gradient(to bottom, black 55%, transparent); }
+.mask-radial { mask-image: radial-gradient(ellipse 70% 60% at 50% 30%, black 40%, transparent 100%); }
+
+/* Scroll reveal */
+.reveal { opacity: 0; transform: translateY(14px); transition: opacity 0.6s cubic-bezier(0.22, 1, 0.36, 1), transform 0.6s cubic-bezier(0.22, 1, 0.36, 1); }
+.reveal.is-in { opacity: 1; transform: none; }
+
+details > summary::-webkit-details-marker { display: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
+  .reveal { opacity: 1; transform: none; }
+}
