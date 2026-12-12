@@ -110,3 +110,15 @@ describe("rules engine R1 to R12 (BUILD_SPEC 18.2)", () => {
     expect(r!.questionKind).toBe("outbound_unknown");
   });
 });
+
+describe("R14 staking deposits from the registry", () => {
+  it("Lido stake is a rule match, not an AI guess", () => {
+    const t = ctx_tx([
+      { dir: "out", asset: ETH, sym: "ETH", amt: "0.3", usd: "750", cp: STETH },
+      { dir: "in", asset: "erc20:ethereum:" + STETH, sym: "stETH", amt: "0.299999999999999999", usd: "750", cp: "0x0000000000000000000000000000000000000000" },
+    ], { toAddress: STETH });
+    const r = runRules(t, ctx());
+    expectRule(r, "R14", "stake_deposit");
+    expect(r!.rationale).toContain("Lido");
+  });
+});

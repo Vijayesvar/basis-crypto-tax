@@ -1,4 +1,5 @@
 "use client";
+import { SECRET_MESSAGE } from "@/lib/security/messages";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { ArrowRight, CheckCircle2, ExternalLink } from "lucide-react";
@@ -10,7 +11,7 @@ import { useWorkspace } from "./WorkspaceContext";
 export interface Opt { value: string; label: string; input?: "address" | "usd" | "usd_optional" | "date_usd"; notSure?: boolean; explain?: string }
 export interface Q {
   id: string; kind: string; prompt: string; options: Opt[]; answer: { label: string; notSure?: boolean } | null;
-  tx: { date: string; chain: string; explorer: string | null; legs: { direction: string; amount: string; symbol: string; valueUsd: string | null }[] } | null;
+  tx: { date: string; day?: string; chain: string; explorer: string | null; legs: { direction: string; amount: string; symbol: string; valueUsd: string | null }[] } | null;
 }
 
 export function QuestionsPage({ id }: { id: string }) {
@@ -70,10 +71,13 @@ export function QuestionCard({ answerUrl, q, first, onAnswered }: { answerUrl: s
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const opt = q.options.find((o) => o.value === choice);
+  const dateError = opt?.input === "date_usd" && input.date && q.tx?.day && input.date > q.tx.day
+    ? `The purchase date has to be on or before the sale on ${q.tx.date}.` : null;
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     if (!opt) return;
+    if (dateError) { setError(dateError); return; }
     setBusy(true);
     setError(null);
     const clean = Object.fromEntries(Object.entries(input).filter(([, v]) => v && v.trim())) as typeof input;
@@ -81,7 +85,9 @@ export function QuestionCard({ answerUrl, q, first, onAnswered }: { answerUrl: s
       await api(answerUrl, { method: "POST", json: { value: opt.value, input: Object.keys(clean).length ? clean : undefined } });
       await onAnswered();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Couldn't save that answer.");
+      const msg = err instanceof Error ? err.message : "Couldn't save that answer.";
+      if (msg === SECRET_MESSAGE) setInput((v) => ({ ...v, address: "" }));
+      setError(msg);
       setBusy(false);
     }
   }
@@ -117,12 +123,22 @@ export function QuestionCard({ answerUrl, q, first, onAnswered }: { answerUrl: s
           <div className="mt-4 space-y-1"><Label htmlFor={`u-${q.id}`}>{opt.input === "usd" ? "Amount in USD" : "Amount in USD (optional)"}</Label><Input id={`u-${q.id}`} inputMode="decimal" placeholder="1200.50" value={input.usd ?? ""} onChange={(e) => setInput({ ...input, usd: e.target.value.replace(/[$,\s]/g, "") })} /></div>
         )}
         {opt?.input === "date_usd" && (
-          <div className="mt-4 grid grid-cols-2 gap-3">
-            <div className="space-y-1"><Label htmlFor={`d-${q.id}`}>Date bought</Label><Input id={`d-${q.id}`} type="date" value={input.date ?? ""} onChange={(e) => setInput({ ...input, date: e.target.value })} /></div>
-            <div className="space-y-1"><Label htmlFor={`u-${q.id}`}>Total paid in USD</Label><Input id={`u-${q.id}`} inputMode="decimal" placeholder="1700" value={input.usd ?? ""} onChange={(e) => setInput({ ...input, usd: e.target.value.replace(/[$,\s]/g, "") })} /></div>
+          <div className="mt-4 grid gap-3 sm:grid-cols-2">
+            <div className="space-y-1">
+              <Label htmlFor={`d-${q.id}`}>Date bought</Label>
+              <Input id={`d-${q.id}`} name="purchase-date" type="date" max={q.tx?.day} min="2009-01-03" aria-describedby={`dh-${q.id}`} aria-invalid={dateError ? true : undefined}
+                value={input.date ?? ""} onChange={(e) => setInput({ ...input, date: e.target.value })} />
+              <p id={`dh-${q.id}`} className="text-xs text-muted">{q.tx?.date ? `On or before the sale on ${q.tx.date}.` : "Roughly is fine."}</p>
+            </div>
+            <div className="space-y-1">
+              <Label htmlFor={`u-${q.id}`}>Total paid in USD</Label>
+              <Input id={`u-${q.id}`} name="total-paid-usd" aria-label="Total paid in USD" inputMode="decimal" placeholder="e.g. 1700" aria-describedby={`uh-${q.id}`}
+                value={input.usd ?? ""} onChange={(e) => setInput({ ...input, usd: e.target.value.replace(/[$,\s]/g, "") })} />
+              <p id={`uh-${q.id}`} className="text-xs text-muted">Include any fees you paid.</p>
+            </div>
           </div>
         )}
-        {error && <Notice tone="bad" className="mt-4">{error}</Notice>}
+        {(error || dateError) && <Notice tone="bad" className="mt-4" role="alert">{error ?? dateError}</Notice>}
         <Button type="submit" className="mt-5" disabled={!opt || busy}>{busy ? "Saving..." : "Save answer"}</Button>
       </form>
     </Card>

@@ -104,13 +104,24 @@ describe("demo workspace pipeline (M8)", () => {
 
     const f = await buildReport(db, await ws(id), "form8949");
     expect(f.body).not.toContain("DRAFT");
-    const totalLine = f.body.trim().split("\r\n").pop()!;
+    const fLines = f.body.trim().split("\r\n");
+    expect(fLines[0]!.startsWith("Part,Box,Description")).toBe(true); // header row first, notes at the end
+    const totalLine = fLines.find((l) => l.startsWith("Total,"))!;
     const gainTotal = (await import("decimal.js")).default(review.money.shortTerm.gain).plus(review.money.longTerm.gain).toFixed(2);
-    expect(totalLine.endsWith(`${gainTotal},,`)).toBe(true);
-    for (const t of ["income", "audit", "summary"] as const) {
+    expect(totalLine.endsWith(`${gainTotal},,,`)).toBe(true);
+    // No line that is zero on both sides; boxes in order.
+    const dataLines = fLines.slice(1, fLines.indexOf(""));
+    for (const l of dataLines) expect(l.includes(",0.00,0.00,")).toBe(false);
+    const boxes = dataLines.map((l) => l.split(",")[1]!);
+    expect([...boxes].sort((a, b) => "GHIJKL".indexOf(a) - "GHIJKL".indexOf(b))).toEqual(boxes);
+    for (const t of ["income", "audit"] as const) {
       const r = await buildReport(db, await ws(id), t);
       expect(r.body.length).toBeGreaterThan(50);
+      expect(r.body.startsWith("Date,")).toBe(true);
     }
+    // A "Not sure" answer is never recorded as the user's own decision.
+    const audit = (await buildReport(db, await ws(id), "audit")).body;
+    expect(audit).toContain("Default after 'Not sure'");
     const summary = JSON.parse((await buildReport(db, await ws(id), "summary")).body);
     expect(summary.shortTermGainLoss).toBe(review.money.shortTerm.gain);
   });

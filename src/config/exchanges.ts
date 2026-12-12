@@ -17,4 +17,14 @@ export const CSV_FORMAT_LABELS: Record<CsvFormat, { label: string; howTo: string
   generic: { label: "Generic template", howTo: "Any other exchange: copy your rows into our template (download it below)." },
 };
 
+/**
+ * Coinbase is the format the demo runs on, end to end. Every other format is beta: built from the
+ * exchange's documented export and tested with sample files, not yet with a real customer export.
+ * Move a format into VERIFIED_FORMATS only after a real export from it has been run through the app.
+ */
+export const VERIFIED_FORMATS: readonly CsvFormat[] = ["coinbase"];
+export const isVerifiedFormat = (f: CsvFormat) => f === "generic" || VERIFIED_FORMATS.includes(f);
+
 export const EXCHANGE_NAMES = CSV_FORMATS.filter((f) => f !== "generic").map((f) => CSV_FORMAT_LABELS[f].label);
+export const VERIFIED_EXCHANGE_NAMES = VERIFIED_FORMATS.map((f) => CSV_FORMAT_LABELS[f].label);
+export const BETA_EXCHANGE_NAMES = CSV_FORMATS.filter((f) => !isVerifiedFormat(f)).map((f) => CSV_FORMAT_LABELS[f].label);

@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { Menu, X } from "lucide-react";
 import { Logo } from "@/components/Logo";
 import { buttonStyles } from "@/components/ui";
+import { DemoButton } from "./DemoButton";
 import { cn } from "@/lib/util/cn";
 
 const LINKS = [
@@ -35,7 +36,7 @@ export function SiteNav() {
         </div>
         <div className="ml-auto hidden items-center gap-2 md:flex">
           <Link href="/#waitlist" className={buttonStyles({ variant: "ghost", size: "sm" })}>Join waitlist</Link>
-          <Link href="/app?demo=1" className={buttonStyles({ size: "sm" })}>Try the demo</Link>
+          <DemoButton size="sm" arrow={false} />
         </div>
         <button className="ml-auto inline-flex h-10 w-10 items-center justify-center rounded-lg text-ink hover:bg-ink/5 md:hidden" aria-label={open ? "Close menu" : "Open menu"} aria-expanded={open} onClick={() => setOpen(!open)}>
           {open ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
@@ -47,7 +48,7 @@ export function SiteNav() {
             <Link key={l.href} href={l.href} onClick={() => setOpen(false)} className="block border-b border-line py-3.5 text-[15px] text-ink-2">{l.label}</Link>
           ))}
           <div className="mt-5 grid gap-2">
-            <Link href="/app?demo=1" className={buttonStyles({ size: "lg" })}>Try the demo</Link>
+            <DemoButton size="lg" arrow={false} />
             <Link href="/#waitlist" onClick={() => setOpen(false)} className={buttonStyles({ variant: "secondary", size: "lg" })}>Join waitlist</Link>
           </div>
         </div>

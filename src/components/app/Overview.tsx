@@ -1,8 +1,9 @@
 "use client";
+import { SECRET_MESSAGE } from "@/lib/security/messages";
 import Link from "next/link";
 import { useRef, useState } from "react";
 import { EVM_CHAINS, chainLabel } from "@/config/app";
-import { CSV_FORMAT_LABELS, CSV_FORMATS, type CsvFormat } from "@/config/exchanges";
+import { CSV_FORMAT_LABELS, CSV_FORMATS, isVerifiedFormat, type CsvFormat } from "@/config/exchanges";
 import { BrokerForms } from "./BrokerForms";
 import { ArrowRight, FileUp, Play, RotateCcw, Trash2, Wallet } from "lucide-react";
 import { Badge, Button, buttonStyles, Card, CardHeader, Input, Label, Notice, Progress, Select } from "@/components/ui";
@@ -158,7 +159,10 @@ function AddWallet({ id, disabled, onDone, onError }: { id: string; disabled: bo
       setLabel("");
       onDone(`Added ${r.added.length} source${r.added.length === 1 ? "" : "s"}. Press Run when you're ready.`);
     } catch (e) {
-      onError(e instanceof Error ? e.message : "Couldn't add that address.");
+      const msg = e instanceof Error ? e.message : "Couldn't add that address.";
+      // Never leave a private key or seed phrase sitting on screen.
+      if (msg === SECRET_MESSAGE) { setAddress(""); setLabel(""); }
+      onError(msg);
     } finally {
       setBusy(false);
     }
@@ -234,9 +238,11 @@ function UploadCsv({ id, disabled, onDone, onError }: { id: string; disabled: bo
           <Label htmlFor="csvkind">Format</Label>
           <Select id="csvkind" value={format} onChange={(e) => setFormat(e.target.value as CsvFormat | "auto")} className="w-full">
             <option value="auto">Detect automatically</option>
-            {CSV_FORMATS.map((f) => <option key={f} value={f}>{CSV_FORMAT_LABELS[f].label}</option>)}
+            {CSV_FORMATS.map((f) => <option key={f} value={f}>{CSV_FORMAT_LABELS[f].label}{isVerifiedFormat(f) ? "" : " (beta)"}</option>)}
           </Select>
-          <p className="text-xs leading-relaxed text-muted">{format === "auto" ? "Works with Coinbase, Kraken, Gemini, Robinhood, Crypto.com, Binance.US, Cash App, Bitstamp and Uphold exports." : CSV_FORMAT_LABELS[format].howTo}</p>
+          <p className="text-xs leading-relaxed text-muted">{format === "auto"
+            ? "Recognizes Coinbase exports, plus Kraken, Gemini, Robinhood, Crypto.com, Binance.US, Cash App, Bitstamp and Uphold in beta."
+            : `${CSV_FORMAT_LABELS[format].howTo}${isVerifiedFormat(format) ? "" : " This format is in beta, so check the imported rows closely."}`}</p>
         </div>
         <input ref={file} type="file" accept=".csv,text/csv" aria-label="CSV file" className="block w-full rounded-lg border border-dashed border-line-strong bg-subtle/50 p-3 text-sm text-muted file:mr-3 file:rounded-md file:border-0 file:bg-surface file:px-3 file:py-1.5 file:text-sm file:font-medium file:text-ink file:shadow-card file:ring-1 file:ring-line" />
         <Button type="submit" variant="secondary" disabled={disabled || busy} className="w-full"><FileUp className="h-4 w-4" />{busy ? "Uploading..." : "Upload"}</Button>

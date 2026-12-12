@@ -10,7 +10,7 @@ import { useWorkspace } from "./WorkspaceContext";
 interface Leg { direction: string; amount: string; symbol: string; valueUsd: string | null; wallet: string; counterparty: string | null; priceSource: string | null }
 interface Row {
   id: string; date: string; dateLabel: string; timeLabel: string; chain: string; txHash: string; explorer: string | null; summary: string; category: string; categoryLabel: string;
-  decidedBy: string; ruleId: string | null; model: string | null; confidence: number; rationale: string; usdImpact: string; effect: string;
+  decidedBy: string; notSureDefault?: boolean; ruleId: string | null; model: string | null; confidence: number; rationale: string; usdImpact: string; effect: string;
   answer: string | null; wallets: string[]; legs: Leg[]; fee: string | null;
 }
 
@@ -62,8 +62,8 @@ export function TransactionsPage({ id }: { id: string }) {
                 <td className="num whitespace-nowrap px-4 py-3 text-muted">{r.dateLabel}</td>
                 <td className="whitespace-nowrap px-4 py-3">{r.chain}</td>
                 <td className="px-4 py-3 font-medium text-ink-2">{r.summary}</td>
-                <td className="whitespace-nowrap px-4 py-3"><Badge dot tone={r.category === "unknown" ? "warn" : r.category === "spam" ? "neutral" : "accent"}>{r.categoryLabel}</Badge></td>
-                <td className="whitespace-nowrap px-4 py-3 text-muted">{r.decidedBy}{r.decidedBy !== "You" && r.confidence ? ` · ${Math.round(r.confidence * 100)}%` : ""}</td>
+                <td className="whitespace-nowrap px-4 py-3"><Badge dot tone={r.category === "unknown" || r.notSureDefault ? "warn" : r.category === "spam" ? "neutral" : "accent"}>{r.categoryLabel}</Badge></td>
+                <td className="whitespace-nowrap px-4 py-3 text-muted">{r.decidedBy}{(r.decidedBy === "Rule" || r.decidedBy === "AI") && r.confidence ? ` · ${Math.round(r.confidence * 100)}%` : ""}</td>
                 <td className="num whitespace-nowrap px-4 py-3 text-right">{usd(r.usdImpact)}</td>
               </tr>
             ))}
@@ -121,7 +121,9 @@ function Drawer({ id, row, onClose, onChanged }: { id: string; row: Row; onClose
         <section className="mt-7 border-t border-line pt-6">
           <h3 className="text-[11px] font-medium uppercase tracking-wider text-faint">Why</h3>
           <p className="mt-1 text-sm text-muted">{row.rationale || "Not classified yet."}</p>
-          <p className="mt-2 text-xs text-muted">Decided by {row.ruleId ? `rule ${row.ruleId}` : row.model ? `AI (${row.model})` : row.decidedBy === "You" ? "you" : row.decidedBy.toLowerCase()}{row.decidedBy !== "You" ? `, confidence ${Math.round(row.confidence * 100)}%` : ""}.</p>
+          <p className="mt-2 text-xs text-muted">{row.notSureDefault
+            ? "Decided by the conservative default, because you answered \"Not sure\". Change it below if you know what it was."
+            : <>Decided by {row.ruleId ? `rule ${row.ruleId}` : row.model ? `AI (${row.model})` : row.decidedBy === "You" ? "you" : row.decidedBy.toLowerCase()}{row.ruleId || row.model ? `, confidence ${Math.round(row.confidence * 100)}%` : ""}.</>}</p>
           {row.answer && <p className="mt-1 text-xs text-muted">Your answer: {row.answer}</p>}
         </section>
 

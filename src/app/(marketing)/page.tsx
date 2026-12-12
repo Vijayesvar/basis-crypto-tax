@@ -1,16 +1,16 @@
-import Link from "next/link";
 import {
   ArrowRight, ArrowRightLeft, BadgeCheck, Briefcase, Check, CircleHelp, Download, Eye, FileCheck2, FileSpreadsheet, KeyRound, Layers,
   ListChecks, Lock, ScrollText, Send, ShieldCheck, Smartphone, Sparkles, Trash2, Wallet,
 } from "lucide-react";
-import { activeTaxYear } from "@/lib/util/time";
-import { EXCHANGE_NAMES } from "@/config/exchanges";
+import { BETA_EXCHANGE_NAMES, VERIFIED_EXCHANGE_NAMES } from "@/config/exchanges";
+import { DEMO_FACTS } from "@/config/demoFacts";
 import { APP_NAME, PRICING } from "@/config/app";
 import { env } from "@/config/env";
 import { PROBLEM_STATS } from "@/config/marketing";
 import { buttonStyles, Eyebrow } from "@/components/ui";
 import { SiteNav } from "@/components/marketing/SiteNav";
 import { ProductMock } from "@/components/marketing/ProductMock";
+import { DemoButton } from "@/components/marketing/DemoButton";
 import { RevealOnScroll } from "@/components/marketing/Reveal";
 import { WaitlistForm } from "@/components/marketing/WaitlistForm";
 import { Footer } from "@/components/marketing/Footer";
@@ -19,13 +19,16 @@ export const dynamic = "force-dynamic";
 
 const CHAINS = ["Bitcoin", "Ethereum", "Solana", "Base", "Arbitrum", "Optimism", "Polygon"];
 
+const money = (v: string) => `$${Number(v).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+const B = DEMO_FACTS.broker;
+
 const STEPS = [
   {
     n: "01", icon: Wallet, title: "Add your wallets and exports.",
-    body: "Paste public addresses for Bitcoin, Ethereum, Solana and four Ethereum networks. Drop in the raw export from Coinbase, Kraken, Gemini, Robinhood and five more. We recognize the format, no reformatting.",
+    body: `Paste public addresses for Bitcoin, Ethereum, Solana and four Ethereum networks. Drop in your raw ${VERIFIED_EXCHANGE_NAMES.join(", ")} export as it is, with no reformatting. ${BETA_EXCHANGE_NAMES.length} more exchange formats are in beta.`,
     visual: (
       <div className="space-y-2">
-        {[["MetaMask", "0xa11c…000a", "Ethereum, Base"], ["Cold storage", "bc1qvf…7eq6", "Bitcoin"], ["Phantom", "Phan…1111", "Solana"], ["Coinbase", "coinbase.csv", "Detected"], ["Kraken", "ledgers.csv", "Detected"]].map(([n, a, c]) => (
+        {[["MetaMask", "0xa11c…000a", "Ethereum, Base"], ["Cold storage", "bc1qvf…7eq6", "Bitcoin"], ["Phantom", "Phan…1111", "Solana"], ["Coinbase", "coinbase.csv", "Detected"]].map(([n, a, c]) => (
           <div key={n} className="flex items-center gap-3 rounded-lg border border-line bg-surface px-3 py-2 text-xs shadow-card">
             <span className="flex h-6 w-6 items-center justify-center rounded-md bg-subtle font-semibold text-ink-2">{n![0]}</span>
             <span className="font-medium">{n}</span><span className="font-mono text-faint">{a}</span><span className="ml-auto text-muted">{c}</span>
@@ -50,14 +53,14 @@ const STEPS = [
   },
   {
     n: "03", icon: ListChecks, title: "You answer what only you know, then approve.",
-    body: "Was that 2 ETH a payment, a gift, or a wallet you forgot to add? You decide. Then download your Form 8949 data, income summary and a full audit trail.",
+    body: "Was that 0.4 ETH a payment, a gift, or a wallet you forgot to add? You decide, or pick Not sure. Then download your Form 8949 data, income summary and a full audit trail.",
     visual: (
       <div className="space-y-2 text-xs">
         <div className="rounded-lg border border-line bg-surface p-3 shadow-card">
-          <p className="font-medium">Did you get these 1,200 BASED tokens from an airdrop?</p>
-          <div className="mt-2 flex flex-wrap gap-1.5">{["Airdrop income", "Gift received", "Not sure"].map((o, i) => <span key={o} className={`rounded-md border px-2 py-1 ${i === 0 ? "border-accent bg-accent-soft text-accent-ink" : "border-line text-muted"}`}>{o}</span>)}</div>
+          <p className="font-medium">Did you get these 1,200 BASED tokens from a project airdrop or reward?</p>
+          <div className="mt-2 flex flex-wrap gap-1.5">{["Airdrop income", "Other income", "Gift received", "Not sure"].map((o, i) => <span key={o} className={`rounded-md border px-2 py-1 ${i === 0 ? "border-accent bg-accent-soft text-accent-ink" : "border-line text-muted"}`}>{o}</span>)}</div>
         </div>
-        {["form_8949_2025.csv", "audit_trail_2025.csv", "form1099da_check_2025.csv"].map((f) => (
+        {["form8949_2025.csv", "audit_trail_2025.csv", "form1099da_check_2025.csv"].map((f) => (
           <div key={f} className="flex items-center gap-2 rounded-lg border border-line bg-surface px-3 py-2 shadow-card"><FileSpreadsheet className="h-3.5 w-3.5 text-muted" /><span className="font-mono">{f}</span><Download className="ml-auto h-3.5 w-3.5 text-faint" /></div>
         ))}
       </div>
@@ -69,7 +72,7 @@ const FEATURES = [
   { icon: Sparkles, title: "Reasons, not a black box.", body: "Every transaction shows what happened and why it was classified that way: the rule or model, its confidence, and the tax effect.", wide: true },
   { icon: Layers, title: "Wallet-by-wallet basis.", body: "Cost basis is tracked per wallet, the way US rules now require. FIFO or HIFO, your choice." },
   { icon: ArrowRightLeft, title: "Built for DeFi, not bolted on.", body: "Swaps, wraps, bridges, liquidity and staking are first-class, with settings for the cases where tax treatment is debated." },
-  { icon: CircleHelp, title: "Questions, not spreadsheets.", body: "Most people answer under ten questions. Every one has a Not sure option with a cautious default." },
+  { icon: CircleHelp, title: "Questions, not spreadsheets.", body: `You only answer what your records can't show. The demo's ${DEMO_FACTS.transactions} transactions need ${DEMO_FACTS.questions} answers. Every question has a Not sure option with a cautious default.` },
   { icon: ScrollText, title: "A full audit trail.", body: "Who decided what, when, and why. Export it next to your Form 8949 data for your accountant.", wide: true },
 ];
 
@@ -90,7 +93,7 @@ const FAQ = [
   ["Is this tax advice?", `No. ${APP_NAME} is software that organizes data you provide. You review and approve the results, and you or your accountant file. If you're unsure about a treatment, ask a tax professional.`],
   ["Do you need my private keys or seed phrase?", "Never. We only read public wallet addresses and the exports you upload. If you paste something that looks like a seed phrase, we refuse it."],
   ["Which countries?", "US first. Others are on the roadmap."],
-  ["Which chains and exchanges?", `Bitcoin, Ethereum, Solana, Base, Arbitrum, Optimism and Polygon by public address. Raw CSV exports from ${EXCHANGE_NAMES.slice(0, -1).join(", ")} and ${EXCHANGE_NAMES.at(-1)}, plus a simple template for anything else.`],
+  ["Which chains and exchanges?", `Bitcoin, Ethereum, Solana, Base, Arbitrum, Optimism and Polygon by public address. Raw CSV exports from ${VERIFIED_EXCHANGE_NAMES.join(", ")}, the format the demo runs on. ${BETA_EXCHANGE_NAMES.slice(0, -1).join(", ")} and ${BETA_EXCHANGE_NAMES.at(-1)} are in beta: they follow each exchange's documented format, but we haven't run real customer exports through them yet, so check those results closely. Anything else works with a simple template.`],
   ["What is Form 1099-DA, and why does it matter?", "It's the new form exchanges send to you and the IRS. Forms for 2025 sales report gross proceeds only. Cost basis reporting starts with 2026 sales of crypto bought in 2026 in the same account, so anything you moved in from a wallet or bought earlier still shows no basis. Without your basis, the IRS sees the whole sale as gain. We match each line to your records and put it in the right Form 8949 box."],
   ["Do I pay before I see results?", "No. Connecting, running the agent, answering questions and reviewing your numbers is free. You pay only when you want the final, approved files."],
   ["I'm an accountant. Can my clients use this?", "Yes. Set up a workspace for each client, add their addresses and exports, then send them a private link. They answer the questions on their phone, and you get the Form 8949 data, the 1099-DA check and the audit trail."],
@@ -121,11 +124,9 @@ function SectionHead({ eyebrow, title, body, center, night }: { eyebrow: string;
 export default async function Landing({ searchParams }: { searchParams: Promise<{ for?: string }> }) {
   const forWho = (await searchParams).for;
   const preorder = env.stripePreorderLink;
-  const taxYear = activeTaxYear();
   return (
     <div className="overflow-x-clip">
       <SiteNav />
-      <RevealOnScroll />
       <main id="main">
         {/* Hero */}
         <section className="relative">
@@ -134,7 +135,7 @@ export default async function Landing({ searchParams }: { searchParams: Promise<
             <div className="mx-auto max-w-5xl text-center">
               <a href="#how" className="inline-flex animate-rise items-center gap-2 rounded-full border border-line bg-surface/80 py-1 pl-1 pr-3 text-[13px] text-ink-2 shadow-card backdrop-blur transition-colors hover:border-line-strong">
                 <span className="rounded-full bg-accent-soft px-2 py-0.5 text-xs font-medium text-accent-ink">New</span>
-                Ready for the {taxYear} tax year and Form 1099-DA
+                Checks your Form 1099-DA against your own records
                 <ArrowRight className="h-3.5 w-3.5 text-faint" />
               </a>
               <h1 className="mt-7 animate-rise text-[2.6rem] font-semibold leading-[1.04] tracking-[-0.035em] [animation-delay:60ms] sm:text-6xl lg:text-[4.25rem]">
@@ -142,10 +143,10 @@ export default async function Landing({ searchParams }: { searchParams: Promise<
                 <span className="block text-muted">You answer the questions only you can.</span>
               </h1>
               <p className="mx-auto mt-7 max-w-2xl animate-rise text-lg leading-relaxed text-muted [animation-delay:120ms]">
-                Connect your wallets and exchange exports. {APP_NAME} traces every swap, bridge and transfer, works out your cost basis wallet by wallet, and shows you why it decided each one. Most people answer under ten questions.
+                Connect your wallets and exchange exports. {APP_NAME} traces every swap, bridge and transfer, works out your cost basis wallet by wallet, and shows you why it decided each one. You only answer what the records can&apos;t show.
               </p>
               <div className="mt-9 flex animate-rise flex-col items-center justify-center gap-3 [animation-delay:180ms] sm:flex-row">
-                <Link href="/app?demo=1" className={buttonStyles({ size: "lg", className: "w-full sm:w-auto" })}>Try the demo <ArrowRight className="h-4 w-4" /></Link>
+                <DemoButton className="w-full sm:w-auto" />
                 <a href="#waitlist" className={buttonStyles({ size: "lg", variant: "secondary", className: "w-full sm:w-auto" })}>Join the waitlist</a>
               </div>
               <p className="mt-5 animate-rise text-sm text-muted [animation-delay:220ms]">
@@ -155,6 +156,7 @@ export default async function Landing({ searchParams }: { searchParams: Promise<
             <div className="relative mx-auto mt-16 max-w-6xl animate-rise [animation-delay:300ms]">
               <div className="absolute -inset-x-10 -top-10 bottom-0 -z-10 rounded-[40px] bg-gradient-to-b from-accent/10 via-accent/[0.03] to-transparent blur-2xl" aria-hidden="true" />
               <ProductMock />
+              <p className="mt-4 text-center text-xs text-faint">The demo workspace, after answering Not sure to all {DEMO_FACTS.questions} questions. Try it and you&apos;ll see the same numbers.</p>
             </div>
           </div>
         </section>
@@ -168,7 +170,8 @@ export default async function Landing({ searchParams }: { searchParams: Promise<
             </ul>
             <p className="text-center text-sm text-muted lg:text-left">Raw exports from</p>
             <ul className="flex flex-wrap items-center justify-center gap-x-8 gap-y-3 lg:justify-start">
-              {EXCHANGE_NAMES.map((s) => <li key={s} className="text-[15px] font-semibold tracking-tight text-ink-2/80">{s}</li>)}
+              {VERIFIED_EXCHANGE_NAMES.map((s) => <li key={s} className="text-[15px] font-semibold tracking-tight text-ink-2/80">{s}</li>)}
+              {BETA_EXCHANGE_NAMES.map((s) => <li key={s} className="text-[15px] font-semibold tracking-tight text-ink-2/50">{s} <span className="ml-0.5 rounded bg-subtle px-1.5 py-px align-middle text-[10px] font-medium uppercase tracking-wider text-faint ring-1 ring-line">Beta</span></li>)}
             </ul>
           </div>
         </section>
@@ -234,25 +237,26 @@ export default async function Landing({ searchParams }: { searchParams: Promise<
                   <p className="text-xs font-medium uppercase tracking-wider text-faint">What the broker reported</p>
                   <dl className="mt-4 space-y-2.5 text-sm">
                     <div className="flex justify-between"><dt className="text-muted">Sold</dt><dd className="font-medium">1.5 ETH on Jun 12, 2025</dd></div>
-                    <div className="flex justify-between"><dt className="text-muted">Proceeds</dt><dd className="num font-medium">$3,880.50</dd></div>
+                    <div className="flex justify-between"><dt className="text-muted">Proceeds</dt><dd className="num font-medium">{money(B.proceeds)}</dd></div>
                     <div className="flex justify-between"><dt className="text-muted">Cost basis</dt><dd className="font-medium text-warn">Not reported</dd></div>
-                    <div className="flex justify-between border-t border-line pt-2.5"><dt className="text-muted">Gain the IRS sees</dt><dd className="num font-semibold">$3,880.50</dd></div>
+                    <div className="flex justify-between border-t border-line pt-2.5"><dt className="text-muted">Gain the IRS sees</dt><dd className="num font-semibold">{money(B.proceeds)}</dd></div>
                   </dl>
                 </div>
                 <div className="bg-surface p-5">
                   <p className="text-xs font-medium uppercase tracking-wider text-accent">Matched to your records</p>
                   <dl className="mt-4 space-y-2.5 text-sm">
                     <div className="flex justify-between"><dt className="text-muted">Basis from</dt><dd className="font-medium">Your wallet history</dd></div>
-                    <div className="flex justify-between"><dt className="text-muted">Proceeds</dt><dd className="num font-medium">$3,880.50</dd></div>
-                    <div className="flex justify-between"><dt className="text-muted">Cost basis</dt><dd className="num font-medium">$2,410.00</dd></div>
-                    <div className="flex justify-between border-t border-line pt-2.5"><dt className="text-muted">Your real gain</dt><dd className="num font-semibold text-accent">$1,470.50</dd></div>
+                    <div className="flex justify-between"><dt className="text-muted">Proceeds</dt><dd className="num font-medium">{money(B.proceeds)}</dd></div>
+                    <div className="flex justify-between"><dt className="text-muted">Cost basis</dt><dd className="num font-medium">{money((Number(B.proceeds) - Number(B.realGain)).toFixed(2))}</dd></div>
+                    <div className="flex justify-between border-t border-line pt-2.5"><dt className="text-muted">Your real gain</dt><dd className="num font-semibold text-accent">{money(B.realGain)}</dd></div>
                   </dl>
                 </div>
               </div>
               <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-line bg-accent-soft/60 px-5 py-4 text-sm">
-                <span className="rounded-md bg-surface px-2 py-0.5 font-mono text-xs font-medium ring-1 ring-line">Form 8949 box H</span>
-                <span className="text-ink-2">Without your basis, this one line overstates your gain by <span className="num font-semibold">$2,410.00</span>.</span>
+                <span className="rounded-md bg-surface px-2 py-0.5 font-mono text-xs font-medium ring-1 ring-line">Form 8949 box {B.box}</span>
+                <span className="text-ink-2">Without your basis, this one line overstates your gain by <span className="num font-semibold">{money(B.overstatement)}</span>.</span>
               </div>
+              <p className="border-t border-line px-5 py-3 text-xs leading-relaxed text-muted">Demo data with every question answered Not sure. 0.5 ETH of this sale has no known purchase, so it counts at $0 cost. Tell us when you bought it and the real gain drops further.</p>
             </div>
           </div>
         </section>
@@ -276,8 +280,8 @@ export default async function Landing({ searchParams }: { searchParams: Promise<
                 <p className="mt-2 max-w-md text-[15px] leading-relaxed text-muted">{FEATURES[4]!.body}</p>
               </div>
               <div className="overflow-hidden rounded-xl border border-line font-mono text-xs">
-                {[["2025-06-12 14:00", "rule", "R6", "Sell 1.5 ETH on exchange"], ["2025-05-20 18:30", "user", "answer", "Payment for something"], ["2025-04-02 16:00", "llm", "0.72", "Airdrop income, asked to confirm"], ["2025-02-03 15:00", "rule", "R7", "Swap on Uniswap Universal Router"]].map(([t, a, r, m]) => (
-                  <div key={t} className="grid grid-cols-[130px_48px_56px_1fr] gap-3 border-b border-line px-4 py-2.5 last:border-0">
+                {DEMO_FACTS.audit.map((x) => [x.date, x.by, x.ref, x.what]).map(([t, a, r, m]) => (
+                  <div key={t} className="grid grid-cols-[88px_56px_64px_1fr] gap-3 border-b border-line px-4 py-2.5 last:border-0">
                     <span className="text-faint">{t}</span><span className="text-accent">{a}</span><span className="text-muted">{r}</span><span className="truncate text-ink-2">{m}</span>
                   </div>
                 ))}
@@ -423,12 +427,13 @@ export default async function Landing({ searchParams }: { searchParams: Promise<
               <h2 className="text-3xl font-semibold tracking-[-0.03em] text-white sm:text-5xl sm:leading-[1.08]">Finish your crypto taxes without the spreadsheet.</h2>
               <p className="mt-5 text-[17px] text-white/60">We&apos;ll email you once when it&apos;s ready for your tax year. Nothing else.</p>
               <div className="mt-9"><WaitlistForm night defaultSegment={forWho === "accountant" ? "Accountant" : undefined} /></div>
-              <p className="mt-6 text-sm text-white/45">Or <Link href="/app?demo=1" className="text-white underline decoration-white/30 underline-offset-4 hover:decoration-white">try the demo</Link> with sample data right now.</p>
+              <div className="mt-6 text-sm text-white/45">Or <DemoButton variant="link" label="try the demo" className="cursor-pointer text-white underline decoration-white/30 underline-offset-4 hover:decoration-white" /> with sample data right now.</div>
             </div>
           </div>
         </section>
       </main>
       <Footer />
+      <RevealOnScroll />
     </div>
   );
 }

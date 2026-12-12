@@ -9,6 +9,20 @@ test("landing page shows the core copy and no hype words", async ({ page }) => {
   for (const w of ["revolutionary", "seamless", "unlock", "supercharge", "guaranteed", "irs-compliant", "\u2014"]) expect(text).not.toContain(w);
 });
 
+test("Try the demo on the landing page goes straight into a workspace", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Try the demo" }).first().click();
+  await page.waitForURL(/\/w\/[0-9a-f-]{36}$/);
+  await expect(page.getByText("Waiting for your answers").first()).toBeVisible({ timeout: 60_000 });
+});
+
+test("privacy and terms don't show internal drafting notes", async ({ page }) => {
+  for (const path of ["/privacy", "/terms"]) {
+    await page.goto(path);
+    expect((await page.locator("body").innerText()).toLowerCase()).not.toContain("lawyer");
+  }
+});
+
 test("demo: run, answer questions, review, approve, download", async ({ page }) => {
   await page.goto("/app?demo=1");
   await page.waitForURL(/\/w\/[0-9a-f-]{36}$/);

@@ -3,6 +3,7 @@ import { and, desc, eq, inArray } from "drizzle-orm";
 import type { DB } from "@/db/client";
 import { classifications, movements, questions, sources, transactions, workspaces } from "@/db/schema";
 import { D, decOrNull } from "@/lib/util/decimal";
+import { checkManualBasis } from "@/lib/tax/manualBasis";
 import { ownKey, type OwnMap, type TxMeta } from "@/lib/normalize/types";
 import type { ClassifyTx } from "@/lib/classify/types";
 import { defaultSettings, type Category, type EngineTx, type ManualLot, type Settings, type TxDetails } from "@/lib/tax/types";
@@ -79,11 +80,14 @@ export async function loadEngineInput(db: DB, ws: Workspace): Promise<{ txs: Eng
   });
   const answered = await db.select().from(questions).where(and(eq(questions.workspaceId, ws.id), eq(questions.kind, "missing_basis")));
   const manualLots: ManualLot[] = [];
+  const saleAt = new Map(raw.map((r) => [r.id, r.timestamp]));
   for (const q of answered) {
     const a = q.answer as { value?: string; input?: { date?: string; usd?: string } } | null;
     const d = q.details as { sourceId?: string; assetKey?: string; shortfall?: string };
-    if (a?.value === "bought_exchange" && a.input?.date && a.input.usd && d.sourceId && d.assetKey && d.shortfall) {
-      manualLots.push({ id: q.id, sourceId: d.sourceId, assetKey: d.assetKey, amount: new D(d.shortfall), acquiredAt: new Date(a.input.date), costBasisUsd: new D(a.input.usd) });
+    if (a?.value === "bought_exchange" && a.input && d.sourceId && d.assetKey && d.shortfall && q.transactionId) {
+      const sale = saleAt.get(q.transactionId);
+      const check = sale ? checkManualBasis(a.input, sale, settingsOf(ws).timezone) : null;
+      if (check?.ok) manualLots.push({ id: q.id, sourceId: d.sourceId, assetKey: d.assetKey, amount: new D(d.shortfall), acquiredAt: check.acquiredAt, costBasisUsd: new D(a.input.usd!) });
     }
   }
   return { txs, manualLots, classifyTxs: ctxs };

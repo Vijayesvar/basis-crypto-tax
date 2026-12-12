@@ -4,7 +4,7 @@ import { isBitcoinAddress } from "./bitcoin";
 const WORDS = new Set(wordlist);
 const BASE58 = /^[1-9A-HJ-NP-Za-km-z]+$/;
 
-export const SECRET_MESSAGE = "That looks like a private key or seed phrase. Never share it with anyone, including us. Paste a public address instead.";
+export { SECRET_MESSAGE } from "./messages";
 
 export type SecretContext = "address" | "tx_hash" | "free_text";
 

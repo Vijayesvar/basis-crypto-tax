@@ -122,6 +122,35 @@ export const RULES: Rule[] = [
     },
   },
   {
+    // Added after review: deposits to a known staking or lending contract (Lido, Rocket Pool, Aave) are
+    // matched from the registry, which is cheaper and easier to defend than asking the AI.
+    id: "R14",
+    run: (tx, ctx) => {
+      const outs = outsOf(tx);
+      const ins = insOf(tx);
+      if (outs.length !== 1 || ins.length !== 1) return null;
+      const o = outs[0]!;
+      const i = ins[0]!;
+      if (assetFamily(o.assetKey) === assetFamily(i.assetKey)) return null;
+      const isPool = (a: string | null) => { const r = ctx.registry.get(tx.chain, a); return r && (r.kind === "staking" || r.kind === "lending") ? r : null; };
+      const into = isPool(tx.toAddress) ?? isPool(o.counterparty);
+      if (into && !(isPool(i.counterparty) && isPool(o.counterparty))) {
+        return {
+          category: "stake_deposit", confidence: 0.97, details: { protocol: into.label },
+          rationale: `Deposited ${legText(o)} into ${into.label} and received ${legText(i)} back as a receipt. You still own the underlying ${o.symbol}.`,
+        };
+      }
+      const from = isPool(i.counterparty);
+      if (from && isPool(o.counterparty)) {
+        return {
+          category: "stake_withdrawal", confidence: 0.95, details: { protocol: from.label },
+          rationale: `Returned ${legText(o)} to ${from.label} and got ${legText(i)} back. This takes your deposit out.`,
+        };
+      }
+      return null;
+    },
+  },
+  {
     id: "R7",
     run: (tx, ctx) => {
       const outs = outsOf(tx);

@@ -8,7 +8,7 @@ import { auditLog, classifications, questions, rawTransactions, sources, taxEven
 import { EVM_CHAINS, explorerUrl, chainLabel } from "@/config/app";
 import { isFiat } from "@/config/assets";
 import { D, decOrNull, fmtAmount } from "@/lib/util/decimal";
-import { activeTaxYear, prettyDate, reportDate, yearOf } from "@/lib/util/time";
+import { activeTaxYear, calendarDate, prettyDate, reportDate, yearOf } from "@/lib/util/time";
 import { hashToken, newToken } from "@/lib/security/workspaceAuth";
 import { detectAddressKind, looksLikeSecret, SECRET_MESSAGE, csvContainsSecret } from "@/lib/security/secretDetector";
 import { isExtendedPublicKey, normalizeBitcoinAddress } from "@/lib/security/bitcoin";
@@ -16,6 +16,7 @@ import { CSV_FORMATS, FORMAT_INFO, parseExchangeCsv, type CsvFormat } from "@/li
 import { CsvFormatError } from "@/lib/ingest/csv/types";
 import Papa from "papaparse";
 import { CATEGORIES, CATEGORY_LABELS, defaultSettings, type Category, type DisposalEvent, type IncomeEvent, type Settings, type TaxEvent } from "@/lib/tax/types";
+import { checkManualBasis } from "@/lib/tax/manualBasis";
 import { auditCsv, form8949Csv, incomeCsv, summarize, type AuditRow } from "@/lib/tax/reports";
 import type { QOption } from "@/lib/classify/questions";
 import { setStatus } from "@/lib/pipeline/advance";
@@ -190,7 +191,7 @@ export async function listQuestions(db: DB, ws: Workspace) {
     return {
       id: q.id, kind: q.kind, prompt: q.prompt, options: q.options as QOption[], answer: q.answer, priority: q.priority,
       tx: t ? {
-        date: prettyDate(t.timestamp, settingsOf(ws).timezone), chain: chainLabel(t.chain), explorer: explorerUrl(t.chain, t.txHash),
+        date: prettyDate(t.timestamp, settingsOf(ws).timezone), day: calendarDate(t.timestamp, settingsOf(ws).timezone), chain: chainLabel(t.chain), explorer: explorerUrl(t.chain, t.txHash),
         legs: t.movements.filter((m) => !isFiat(m.assetKey)).map((m) => ({ direction: m.direction, amount: fmtAmount(m.amount), symbol: m.symbol, valueUsd: m.valueUsd?.toFixed(2) ?? null })),
       } : null,
     };
@@ -201,7 +202,7 @@ export const AnswerSchema = z.object({
   value: z.string().min(1).max(60),
   input: z.object({
     address: z.string().trim().max(200).optional(),
-    usd: z.string().trim().regex(/^\d+(\.\d+)?$/, "Enter a dollar amount like 1200.50").optional(),
+    usd: z.string().trim().regex(/^\d+(\.\d+)?$/, "Enter a dollar amount like 1200.50. It can't be negative.").optional(),
     date: z.string().trim().regex(/^\d{4}-\d{2}-\d{2}$/, "Enter a date like 2024-05-01").optional(),
   }).optional(),
 });
@@ -224,6 +225,13 @@ export async function answerQuestion(db: DB, ws: Workspace, questionId: string, 
   if (input.address && looksLikeSecret(input.address, "address")) throw new UserError(SECRET_MESSAGE);
   if (opt.input === "usd" && !input.usd) throw new UserError("Enter a dollar amount.");
   if (opt.input === "date_usd" && (!input.usd || !input.date)) throw new UserError("Enter the date and the total you paid.");
+  if (opt.effect.type === "manual_basis") {
+    // Never store an answer the engine would have to ignore.
+    const [sale] = q.transactionId ? await db.select({ timestamp: transactions.timestamp }).from(transactions).where(eq(transactions.id, q.transactionId)) : [];
+    if (!sale) throw new UserError("We couldn't find the sale this question is about.");
+    const check = checkManualBasis(input, sale.timestamp, settingsOf(ws).timezone);
+    if (!check.ok) throw new UserError(check.message);
+  }
   if (opt.input === "address" && !input.address && !(q.details as { counterparty?: string }).counterparty) throw new UserError("Enter the wallet address.");
 
   const said = `You said: ${opt.label}.`;
@@ -232,7 +240,11 @@ export async function answerQuestion(db: DB, ws: Workspace, questionId: string, 
   if (q.transactionId) {
     switch (e.type) {
       case "classify":
-        await userClassify(db, q.transactionId, e.category, `${said}${opt.notSure ? ` ${opt.explain ?? ""}` : ""}`.trim(), e.details ?? {});
+        if (opt.notSure) {
+          await userClassify(db, q.transactionId, e.category, `You answered "Not sure", so we used the conservative default: ${CATEGORY_LABELS[e.category]}. You didn't say it was this.`, { ...(e.details ?? {}), notSureDefault: true });
+        } else {
+          await userClassify(db, q.transactionId, e.category, said, e.details ?? {});
+        }
         break;
       case "sold_for_cash":
         await userClassify(db, q.transactionId, "sell", `${said} You received $${input.usd}.`, { proceedsUsd: input.usd });
@@ -272,7 +284,31 @@ export async function answerQuestion(db: DB, ws: Workspace, questionId: string, 
   return { open };
 }
 
+// --- who decided --------------------------------------------------------------------
+type ClassRow = { source: string; ruleId: string | null; model: string | null; details: unknown };
+export const isNotSureDefault = (c: ClassRow | undefined) => Boolean(c && c.source === "user" && (c.details as { notSureDefault?: boolean } | null)?.notSureDefault);
+/** Short label for the UI. A "Not sure" answer is never shown as the user's own decision. */
+export function decidedByLabel(c: ClassRow | undefined, detailed = false): string {
+  if (!c) return "Pending";
+  if (c.source === "rule") return detailed ? `Rule ${c.ruleId ?? ""}`.trim() : "Rule";
+  if (c.source === "llm") return detailed ? `AI (${c.model ?? ""})` : "AI";
+  return isNotSureDefault(c) ? "Default after 'Not sure'" : "You";
+}
+const categoryLabelFor = (c: (ClassRow & { category: string }) | undefined) =>
+  `${CATEGORY_LABELS[(c?.category ?? "unknown") as Category]}${isNotSureDefault(c) ? " (default)" : ""}`;
+
 // --- transactions ------------------------------------------------------------------
+/**
+ * What a transaction is worth, counted once. A swap or a transfer between your own wallets has
+ * both sides recorded, so adding every leg would double it. Use the outgoing side when it is
+ * priced, otherwise the incoming side (a purchase paid in dollars has no crypto going out).
+ */
+export function txValueUsd(movs: { direction: string; assetKey: string; valueUsd: InstanceType<typeof D> | null }[]) {
+  const sum = (dir: string) => movs.filter((m) => m.direction === dir && !isFiat(m.assetKey) && m.valueUsd).reduce((a, m) => a.plus(m.valueUsd!), new D(0));
+  const out = sum("out");
+  return out.gt(0) ? out : sum("in");
+}
+
 export async function listTransactions(db: DB, ws: Workspace, opts: { q?: string; category?: string; page: number; pageSize: number }) {
   const txs = await loadClassifyTxs(db, ws.id);
   const cls = await loadLatestClassifications(db, ws.id);
@@ -284,11 +320,11 @@ export async function listTransactions(db: DB, ws: Workspace, opts: { q?: string
   for (const q of qs) if (q.transactionId && q.answer) answerByTx.set(q.transactionId, (q.answer as { label: string }).label);
   let rows = txs.map((t) => {
     const c = cls.get(t.id);
-    const impact = t.movements.filter((m) => !isFiat(m.assetKey)).reduce((a, m) => (m.valueUsd ? a.plus(m.valueUsd) : a), new D(0));
+    const impact = txValueUsd(t.movements);
     return {
       id: t.id, date: t.timestamp.toISOString(), dateLabel: prettyDate(t.timestamp, tz), timeLabel: formatInTimeZone(t.timestamp, tz, "HH:mm") + ` ${tz}`, chain: chainLabel(t.chain), txHash: t.txHash, explorer: explorerUrl(t.chain, t.txHash),
-      summary: legsSummary(t), category: c?.category ?? "unknown", categoryLabel: CATEGORY_LABELS[(c?.category ?? "unknown") as Category],
-      decidedBy: c ? (c.source === "rule" ? "Rule" : c.source === "llm" ? "AI" : "You") : "Pending", ruleId: c?.ruleId ?? null, model: c?.model ?? null,
+      summary: legsSummary(t), category: c?.category ?? "unknown", categoryLabel: categoryLabelFor(c), notSureDefault: isNotSureDefault(c),
+      decidedBy: decidedByLabel(c), ruleId: c?.ruleId ?? null, model: c?.model ?? null,
       confidence: c ? Number(c.confidence) : 0, rationale: c?.rationale ?? "", usdImpact: impact.toFixed(2), effect: report.txEffects?.[t.id] ?? "",
       answer: answerByTx.get(t.id) ?? null,
       wallets: [...new Set(t.movements.map((m) => labels[m.sourceId] ?? ""))].filter(Boolean),
@@ -329,6 +365,7 @@ export const SettingsSchema = z.object({
   lotMethod: z.enum(["FIFO", "HIFO"]),
   feeTreatment: z.enum(["adjust", "ignore"]),
   gasDisposal: z.boolean(),
+  combineFeeLines: z.boolean(),
   wrapTaxable: z.boolean(),
   depositTaxable: z.boolean(),
   bridgeAsSelfTransfer: z.boolean(),
@@ -385,8 +422,8 @@ export async function reviewData(db: DB, ws: Workspace) {
     const t = byTx.get(id);
     const c = cls.get(id);
     return {
-      id, date: t ? prettyDate(t.timestamp, settings.timezone) : "", summary: t ? legsSummary(t) : "", category: CATEGORY_LABELS[(c?.category ?? "unknown") as Category],
-      decidedBy: c ? (c.source === "rule" ? "Rule" : c.source === "llm" ? "AI" : "You") : "", rationale: c?.rationale ?? "", impact: v.toFixed(2), effect: report.txEffects?.[id] ?? "",
+      id, date: t ? prettyDate(t.timestamp, settings.timezone) : "", summary: t ? legsSummary(t) : "", category: categoryLabelFor(c),
+      decidedBy: c ? decidedByLabel(c) : "", rationale: c?.rationale ?? "", impact: v.toFixed(2), effect: report.txEffects?.[id] ?? "",
     };
   });
 
@@ -429,7 +466,7 @@ export async function buildReport(db: DB, ws: Workspace, type: "form8949" | "inc
   const hashOf = new Map(txRows.map((t) => [t.id, t.chain.startsWith("exchange:") ? "" : t.txHash]));
   const { checkBrokerForms, reconciliationReport } = await import("./broker");
   const { reportingByTx } = await checkBrokerForms(db, ws);
-  const ctx = { draft, timezone: settings.timezone, walletLabel: (id: string) => labels[id] ?? "", txHash: (id: string) => hashOf.get(id) ?? "", reportingFor: (id: string) => reportingByTx.get(id) };
+  const ctx = { draft, timezone: settings.timezone, walletLabel: (id: string) => labels[id] ?? "", txHash: (id: string) => hashOf.get(id) ?? "", reportingFor: (id: string) => reportingByTx.get(id), combineFees: settings.combineFeeLines };
   const y = settings.taxYear;
   const suffix = draft ? "_DRAFT" : "";
   if (type === "reconciliation") return { filename: `form1099da_check_${y}${suffix}.csv`, body: await reconciliationReport(db, ws, draft), contentType: "text/csv" };
@@ -460,7 +497,7 @@ export async function buildReport(db: DB, ws: Workspace, type: "form8949" | "inc
       return {
         date: reportDate(t.timestamp, settings.timezone), chain: chainLabel(t.chain), txHash: t.chain.startsWith("exchange:") ? "" : t.txHash,
         wallets: [...new Set(t.movements.map((m) => labels[m.sourceId]))].join("; "), legs: legsSummary(t),
-        category: CATEGORY_LABELS[(c?.category ?? "unknown") as Category], decidedBy: c ? (c.source === "rule" ? `Rule ${c.ruleId ?? ""}`.trim() : c.source === "llm" ? `AI (${c.model ?? ""})` : "You") : "",
+        category: categoryLabelFor(c), decidedBy: c ? decidedByLabel(c, true) : "",
         confidence: c ? Number(c.confidence).toFixed(2) : "", reasoning: c?.rationale ?? "", answer: answers.get(t.id) ?? "", effect: report.txEffects?.[t.id] ?? "",
       };
     });

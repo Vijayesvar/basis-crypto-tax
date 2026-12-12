@@ -28,7 +28,7 @@ Final checks:
   - Hero, the problem cards with numbered source links, how it works with inline SVG icons, and why it's different.
   - Trust strip, pricing from `src/config/app.ts`, FAQ and the waitlist form with segments.
 - The Pre-order button only appears when `STRIPE_PREORDER_LINK` is set. Otherwise each tier shows "Join waitlist".
-- `/privacy` and `/terms` are drafts, each topped with "Draft. Have a lawyer review before launch."
+- `/privacy` and `/terms` are drafts. A lawyer still needs to review them; the reminder is a code comment in `LegalPage.tsx`, not shown to visitors.
 - The E2E test checks that the page has none of these words: revolutionary, seamless, unlock, supercharge, guaranteed, IRS-compliant, and no em dashes.
 
 ### M3 Data model and workspaces
@@ -161,6 +161,19 @@ Built from a product review: more exchanges, Bitcoin, the Form 1099-DA check, an
 
 - Migration `drizzle/0001_features_v2.sql`: new source kinds, `sources.format`, `workspaces.client_secret_hash/client_name` and a `broker_forms` table.
 
+## Review fixes (December 2026)
+
+From a hands-on product review of the demo:
+
+- **Impossible answers are refused.** A missing-basis answer with a purchase date after the sale, a future date, or a zero or negative amount is rejected with a specific message (`src/lib/tax/manualBasis.ts`), in the browser and on the server. The question stays open. A same-day purchase is placed just before the sale.
+- **Transactions count USD once.** Swaps and own transfers show the outgoing side only (`txValueUsd`).
+- **CSV files start with the header row.** Notes, the disclaimer and the DRAFT mark go after the data, and every row has a Status column (DRAFT or Approved).
+- **"Not sure" is never shown as your decision.** It's labeled "Default after 'Not sure'" with a "(default)" category tag in the app, review and audit trail.
+- **Cleaner Form 8949.** Lines that are $0.00 on both sides are dropped, lines are sorted by box (G to L) then date, and a new setting (on by default) combines network-fee lines per wallet, asset and day. Totals don't change.
+- **Smaller fixes.** A rejected seed phrase is cleared from the field. The amount field has a proper label. New rule R14 matches deposits to known staking and lending contracts (the Lido stake was an AI guess before).
+- **Landing page.** Claims are ones the demo can back up. Mock-ups come from `src/config/demoFacts.ts`, and `tests/pipeline/demoFacts.test.ts` fails if they drift from a real demo run. Source links point at the actual pages. Coinbase is listed as supported, and the other eight exchanges are marked Beta until a real export from each has been run through the app (`VERIFIED_FORMATS` in `src/config/exchanges.ts`).
+- **Faster start.** "Try the demo" posts to `/api/demo` and lands straight in the workspace. Hero content is visible from the first paint, and scroll reveals no longer wait for React to load.
+
 ## Deviations and why
 
 1. **Embedded Postgres when `DATABASE_URL` is empty.**
@@ -184,7 +197,7 @@ Built from a product review: more exchanges, Bitcoin, the Form 1099-DA check, an
    - The DeFiLlama docs returned 403 at build time, so its URL format follows the long-standing `/prices/historical/{ts}/{coins}` shape and is covered by a recorded-response test.
    - Check both before going live.
 9. **Registry addresses.** Every contract in `src/lib/classify/registry.ts` carries a `verifiedFrom` URL. No exchange hot-wallet addresses are included, because no source was confirmed. Re-verify before launch.
-10. **Problem-stat sources on the landing page link to each publisher's site**, not the exact article. Swap in the article URLs (see `src/config/marketing.ts`).
+10. **Problem-stat sources** now link to the exact pages (checked December 2026, see `src/config/marketing.ts`).
 11. **The rate limiter is in memory.** It works on one instance. On Vercel, each instance has its own counter. Move it to Upstash or Postgres if abuse shows up.
 12. **Missing-price questions** have both "It's worthless" (a real answer) and "Not sure" (the cautious default). The spec's rule that every question has a Not sure option still holds.
 13. **E2E browser.** The bundled headless Chromium would not start in this Windows environment (`spawn UNKNOWN`). The config takes `PW_CHANNEL=msedge` (or `chrome`) to use an installed browser.

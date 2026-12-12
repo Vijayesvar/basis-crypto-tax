@@ -21,6 +21,8 @@ export interface Settings {
   lotMethod: "FIFO" | "HIFO";
   feeTreatment: "adjust" | "ignore";
   gasDisposal: boolean;
+  /** Form 8949 only: combine network-fee lines per wallet, asset and day. Doesn't change any totals. */
+  combineFeeLines: boolean;
   wrapTaxable: boolean;
   depositTaxable: boolean;
   bridgeAsSelfTransfer: boolean;
@@ -34,6 +36,7 @@ export function defaultSettings(taxYear: number): Settings {
     lotMethod: "FIFO",
     feeTreatment: "adjust",
     gasDisposal: true,
+    combineFeeLines: true,
     wrapTaxable: false,
     depositTaxable: false,
     bridgeAsSelfTransfer: true,

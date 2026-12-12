@@ -4,11 +4,6 @@
     "confidence": 0.93,
     "rationale": "Sent 500 USDC to a contract and got 0.188 ETH back in the same transaction on Base. That is a swap of USDC for ETH."
   },
-  "0xde00090000000000000000000000000000000000000000000000000000000000": {
-    "category": "stake_deposit",
-    "confidence": 0.95,
-    "rationale": "Sent 0.3 ETH to Lido and received about the same amount of stETH back. This is staking ETH with Lido, not a sale."
-  },
   "0xde000a0000000000000000000000000000000000000000000000000000000000": {
     "category": "income_airdrop",
     "confidence": 0.72,

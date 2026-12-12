@@ -8,7 +8,7 @@ import { api } from "./client";
 import { useWorkspace } from "./WorkspaceContext";
 
 interface S {
-  taxYear: number; timezone: string; lotMethod: "FIFO" | "HIFO"; feeTreatment: "adjust" | "ignore"; gasDisposal: boolean;
+  taxYear: number; timezone: string; lotMethod: "FIFO" | "HIFO"; feeTreatment: "adjust" | "ignore"; gasDisposal: boolean; combineFeeLines: boolean;
   wrapTaxable: boolean; depositTaxable: boolean; bridgeAsSelfTransfer: boolean; spamThresholdRecipients: number;
 }
 
@@ -70,6 +70,7 @@ export function SettingsPage({ id }: { id: string }) {
           <Select value={s.feeTreatment} onChange={(e) => set("feeTreatment", e.target.value as S["feeTreatment"])} aria-label="Fee treatment"><option value="adjust">Adjust basis and proceeds</option><option value="ignore">Ignore</option></Select>
         </Row>
         <Toggle label="Treat gas as a disposal" help="Paying a network fee in ETH or SOL spends crypto, which can be a small taxable disposal." value={s.gasDisposal} onChange={(v) => set("gasDisposal", v)} />
+        <Toggle label="Combine network fees on Form 8949" help="One line per wallet, asset and day instead of one per fee. Totals stay the same." value={s.combineFeeLines} onChange={(v) => set("combineFeeLines", v)} />
         <Toggle label="Wrapping is taxable" help="Off treats ETH to WETH as the same asset. On treats it as a swap." value={s.wrapTaxable} onChange={(v) => set("wrapTaxable", v)} />
         <Toggle label="Staking and lending deposits are taxable" help="Off treats deposits like Lido or Aave as moving your own asset. On treats them as a swap for the receipt token." value={s.depositTaxable} onChange={(v) => set("depositTaxable", v)} />
         <Toggle label="Bridges are own transfers" help="On treats bridging between chains as moving your own crypto, not a sale." value={s.bridgeAsSelfTransfer} onChange={(v) => set("bridgeAsSelfTransfer", v)} />
