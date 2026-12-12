@@ -1,0 +1,23 @@
+{
+  "0xde00070000000000000000000000000000000000000000000000000000000000": {
+    "category": "swap",
+    "confidence": 0.93,
+    "rationale": "Sent 500 USDC to a contract and got 0.188 ETH back in the same transaction on Base. That is a swap of USDC for ETH."
+  },
+  "0xde00090000000000000000000000000000000000000000000000000000000000": {
+    "category": "stake_deposit",
+    "confidence": 0.95,
+    "rationale": "Sent 0.3 ETH to Lido and received about the same amount of stETH back. This is staking ETH with Lido, not a sale."
+  },
+  "0xde000a0000000000000000000000000000000000000000000000000000000000": {
+    "category": "income_airdrop",
+    "confidence": 0.72,
+    "rationale": "Received 1,200 BASED from an address that isn't yours without sending anything. It looks like an airdrop, but it could also be a payment or a transfer from someone you know.",
+    "questionForUser": "Did you get these 1,200 BASED tokens from a project airdrop or reward?"
+  },
+  "DemoSig311111111111111111111111111111111111111111111111111111111111111111111111111111111": {
+    "category": "income_airdrop",
+    "confidence": 0.9,
+    "rationale": "Received 50,000 BONKISH from an outside address without sending anything back. This looks like an airdrop."
+  }
+}

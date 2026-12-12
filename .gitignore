@@ -1,0 +1,15 @@
+node_modules
+.next
+.data
+.env
+.env.local
+coverage
+playwright-report
+test-results
+*.tsbuildinfo
+next-env.d.ts
+
+# Private planning doc, kept out of the public repo
+Build_spec.pdf
+.claude/settings.local.json
+.vercel

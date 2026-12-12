@@ -1,0 +1,9 @@
+Transactions
+User,Demo User,demo-user-id
+ID,Timestamp,Transaction Type,Asset,Quantity Transacted,Price Currency,Price at Transaction,Subtotal,Total (inclusive of fees and/or spread),Fees and/or Spread,Notes
+cb-001,2024-11-04 15:30:00 UTC,Buy,ETH,3,USD,$2400.00,$7200.00,$7229.99,$29.99,Bought 3 ETH for 7229.99 USD
+cb-002,2025-01-15 10:00:00 UTC,Send,ETH,-2,USD,$3300.00,,,,Sent 2 ETH to 0xa11ce0000000000000000000000000000000000a
+cb-003,2025-06-12 14:00:00 UTC,Sell,ETH,-1.5,USD,$2600.00,$3900.00,$3880.50,$19.50,Sold 1.5 ETH for 3880.50 USD
+cb-004,2025-07-01 12:00:00 UTC,Buy,SOL,10,USD,$150.00,$1500.00,$1509.00,$9.00,Bought 10 SOL for 1509.00 USD
+cb-005,2025-07-02 09:00:00 UTC,Send,SOL,-10,USD,$152.00,,,,Sent 10 SOL to PhantomDemoWa11et1111111111111111111111111
+cb-006,2025-08-01 00:00:00 UTC,Staking Income,SOL,0.05,USD,$170.00,$8.50,$8.50,$0.00,
