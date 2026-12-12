@@ -13,3 +13,6 @@ next-env.d.ts
 Build_spec.pdf
 .claude/settings.local.json
 .vercel
+
+.vercel
+.env*
