@@ -38,7 +38,7 @@ export function StartWorkspace({ liveReady }: { liveReady: boolean }) {
       <Card className="flex flex-col p-7 shadow-raised ring-1 ring-accent/20">
         <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-accent-soft text-accent ring-1 ring-accent/15"><FlaskConical className="h-5 w-5" /></span>
         <h2 className="mt-6 text-lg font-semibold tracking-tight">Try the demo</h2>
-        <p className="mt-2 flex-1 text-[15px] leading-relaxed text-muted">A sample year with 4 wallets on Ethereum, Base and Solana plus a Coinbase export. Nothing real is read.</p>
+        <p className="mt-2 flex-1 text-[15px] leading-relaxed text-muted">A sample 2025 with wallets on Ethereum, Base, Solana and Bitcoin, a Coinbase export and its Form 1099-DA. Nothing real is read.</p>
         <Button size="lg" className="mt-7" onClick={() => start(true)} disabled={busy !== ""}>{busy === "demo" ? "Setting up..." : <>Open the demo<ArrowRight className="h-4 w-4" /></>}</Button>
       </Card>
       <Card className="flex flex-col p-7">

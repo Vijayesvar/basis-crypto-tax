@@ -1,0 +1,28 @@
+[
+  {
+    "txid": "b7c0000000000000000000000000000000000000000000000000000000000001",
+    "fee": 10000,
+    "status": {
+      "confirmed": true,
+      "block_time": 1741173600
+    },
+    "vin": [
+      {
+        "prevout": {
+          "scriptpubkey_address": "bc1qcoinbasedemohotwallet0000000000000000",
+          "value": 120000000
+        }
+      }
+    ],
+    "vout": [
+      {
+        "scriptpubkey_address": "bc1qvfshx6tnv3jk6mmrdakxgum5daexzem9cv7eq6",
+        "value": 5000000
+      },
+      {
+        "scriptpubkey_address": "bc1qcoinbasedemohotwallet0000000000000000",
+        "value": 114990000
+      }
+    ]
+  }
+]

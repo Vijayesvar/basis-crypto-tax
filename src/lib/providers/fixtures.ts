@@ -2,8 +2,9 @@
 import fs from "node:fs";
 import path from "node:path";
 import { toRawRows } from "./etherscan";
+import { esploraToRows, type EsploraTx } from "./esplora";
 import { heliusToRows } from "./helius";
-import type { EvmCursor, EvmProvider, FetchPage, LlmBatchItem, LlmClassifier, PriceProvider, PriceQuery, SolanaCursor, SolanaProvider } from "./types";
+import type { BitcoinCursor, BitcoinProvider, EvmCursor, EvmProvider, FetchPage, LlmBatchItem, LlmClassifier, PriceProvider, PriceQuery, SolanaCursor, SolanaProvider } from "./types";
 
 const FIXTURES = path.resolve(process.cwd(), "fixtures");
 
@@ -29,6 +30,13 @@ export class FixtureSolanaProvider implements SolanaProvider {
   async fetchPage(address: string): Promise<FetchPage<SolanaCursor>> {
     const data = readJson<Record<string, unknown>[]>(`solana/${address}.json`, []);
     return { rows: heliusToRows(data), cursor: {}, done: true };
+  }
+}
+
+export class FixtureBitcoinProvider implements BitcoinProvider {
+  async fetchPage(address: string): Promise<FetchPage<BitcoinCursor>> {
+    const data = readJson<EsploraTx[]>(`bitcoin/${address}.json`, []);
+    return { rows: esploraToRows(data), cursor: {}, done: true };
   }
 }
 

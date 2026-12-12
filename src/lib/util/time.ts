@@ -28,6 +28,14 @@ export function yearOf(d: Date, tz: string): number {
   return Number(formatInTimeZone(d, tz, "yyyy"));
 }
 
+/**
+ * The tax year people are working on right now. From January through October that's last year (filing season,
+ * then extensions to mid-October). From November on, people start on the year that's ending.
+ */
+export function activeTaxYear(now = new Date()): number {
+  return now.getUTCMonth() >= 10 ? now.getUTCFullYear() : now.getUTCFullYear() - 1;
+}
+
 export function previousYear(now = new Date()): number {
   return now.getUTCFullYear() - 1;
 }

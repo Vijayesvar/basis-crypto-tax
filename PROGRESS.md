@@ -117,6 +117,50 @@ The workspace screens are:
 
 Steps are in README.md.
 
+## Product update (December 2026)
+
+Built from a product review: more exchanges, Bitcoin, the Form 1099-DA check, an accountant workflow and a free preview.
+
+### Exchange CSVs
+
+- Raw exports from Coinbase, Kraken, Gemini, Robinhood, Crypto.com App, Binance.US, Cash App, Bitstamp and Uphold, plus the generic template. Code: `src/lib/ingest/csv/`.
+- The upload form detects the exchange from the header row. A dropdown overrides it and shows where to find each export.
+- Rows that don't change your crypto (fiat deposits, stock trades in Robinhood, internal moves) are skipped and counted, and the upload message says what was skipped.
+- **Not verified against real exports.** Each layout was written from the exchange's documented columns and tested with hand-made sample files (`tests/normalize/exchanges.test.ts`). Exchanges change their exports. Test each one with a real file before launch.
+
+### Bitcoin
+
+- Read-only Bitcoin addresses (legacy, P2SH, SegWit and Taproot), with checksum checks. History comes from Esplora (mempool.space by default, `BITCOIN_API_URL`).
+- Each address is a source. Transfers between your own addresses, and from exchanges, are matched like any other chain.
+- WIF private keys and extended private keys (xprv and friends) are rejected like seed phrases.
+- Not done: xpub/zpub wallets. They need address derivation; until then users add addresses one by one. Change addresses that aren't added look like sends to someone else.
+
+### Form 1099-DA check
+
+- Upload a broker's 1099-DA as CSV (template at `/1099da-template.csv`). Each line is matched to a sale in your records by asset, date (within a day) and units (within 0.5%).
+- Each line gets a status: matches, basis not reported, basis differs, proceeds differ, or not in your records. Sales the form left out are listed.
+- The result picks the Form 8949 box: G/J when basis was reported, H/K when not, I/L for sales on no 1099. Before this, every sale went to I/L.
+- The Review page shows the gain the form implies next to the real gain, and there's a `form1099da_check_<year>.csv` download.
+- Math is in `src/lib/tax/reconcile1099da.ts` (Decimal only). Tests in `tests/tax/reconcile.test.ts` and the demo test.
+
+### Accountant client link
+
+- Settings has a client link: a second private link that shows only the open questions. The client answers on their phone.
+- Only the hash is stored, the full link is shown once, and turning it off cuts access at once. The client link can't open the workspace, and the owner link isn't a client link.
+- Answers given through the link are marked `via: client_link` in the audit trail.
+- The landing page has a For accountants section, and its button pre-selects "Accountant" on the waitlist.
+
+### Free preview and copy
+
+- Pricing now says connecting, running and reviewing are free, and you pay for the final approved files. The tiers and prices are unchanged.
+- There is no payment step in the app yet, so final downloads are free during early access, and the Review page says so. Add the paywall when Stripe is wired in.
+- The hero badge uses the tax year people are working on: last year through October, the current year from November (`activeTaxYear`). New workspaces default to it.
+- The Draft vs Approved copy now explains why it helps. A new 1099-DA section on the landing page shows the demo's real numbers ($3,880.50 reported with no basis, $1,470.50 real gain).
+
+### Database
+
+- Migration `drizzle/0001_features_v2.sql`: new source kinds, `sources.format`, `workspaces.client_secret_hash/client_name` and a `broker_forms` table.
+
 ## Deviations and why
 
 1. **Embedded Postgres when `DATABASE_URL` is empty.**
@@ -149,5 +193,7 @@ Steps are in README.md.
 ## Known gaps / next steps
 
 - Live provider runs have not been exercised against real APIs: no keys were available. Run one real wallet with keys before launch.
-- Only the Coinbase CSV and the generic template are supported. Other exchanges need a parser each.
+- Exchange CSV parsers need checking against real exports (see Product update).
+- No xpub support for Bitcoin yet.
+- No payment step: final downloads are free until Stripe is added.
 - The selector table and registry could grow, and the registry needs periodic re-verification.

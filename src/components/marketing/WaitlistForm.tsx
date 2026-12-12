@@ -4,9 +4,9 @@ import { CheckCircle2 } from "lucide-react";
 import { Button, Input, Select } from "@/components/ui";
 import { cn } from "@/lib/util/cn";
 
-export function WaitlistForm({ night }: { night?: boolean }) {
+export function WaitlistForm({ night, defaultSegment }: { night?: boolean; defaultSegment?: string }) {
   const [email, setEmail] = useState("");
-  const [segment, setSegment] = useState("");
+  const [segment, setSegment] = useState(defaultSegment ?? "");
   const [state, setState] = useState<"idle" | "sending" | "done">("idle");
   const [error, setError] = useState<string | null>(null);
 

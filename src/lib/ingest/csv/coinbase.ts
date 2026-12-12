@@ -5,6 +5,7 @@
 import Papa from "papaparse";
 import { D } from "@/lib/util/decimal";
 import { CsvFormatError, cleanAmount, normKey, type GenericRow, type GenericType } from "./types";
+import { ADDRESS_AT_END, bump, type ParseResult } from "./table";
 
 const ALIASES: Record<string, string[]> = {
   timestamp: ["timestamp", "date", "time", "datetime"],
@@ -48,6 +49,11 @@ function parseConvertNote(note: string): { amount: string; asset: string } | nul
 }
 
 export function parseCoinbaseCsv(text: string): GenericRow[] {
+  return parseCoinbase(text).rows;
+}
+
+export function parseCoinbase(text: string): ParseResult {
+  const skipped: Record<string, number> = {};
   const lines = text.replace(/^\uFEFF/, "").split(/\r?\n/);
   const h = findHeaderLine(lines);
   if (h < 0) {
@@ -64,11 +70,11 @@ export function parseCoinbaseCsv(text: string): GenericRow[] {
   parsed.data.forEach((r, i) => {
     const rawType = normKey(pick(r, "type") ?? "");
     const type = TYPE_MAP[rawType];
-    if (!type || type === "skip") return;
+    if (!type || type === "skip") { bump(skipped, pick(r, "type") ?? "blank"); return; }
     const asset = (pick(r, "asset") ?? "").trim().toUpperCase();
-    if (!asset || asset === "USD") return; // fiat deposits/withdrawals do not affect crypto basis
+    if (!asset || asset === "USD") { bump(skipped, `${pick(r, "type")} (cash)`); return; } // fiat moves don't affect crypto basis
     const qty = cleanAmount(pick(r, "quantity"));
-    if (!qty) return;
+    if (!qty) { bump(skipped, pick(r, "type") ?? "blank"); return; }
     const amount = new D(qty).abs().toFixed();
     const ts = new Date((pick(r, "timestamp") ?? "").replace(" UTC", "Z").replace(" ", "T"));
     if (Number.isNaN(ts.getTime())) throw new CsvFormatError(`Row ${i + 2}: can't read the timestamp "${pick(r, "timestamp")}".`);
@@ -98,10 +104,10 @@ export function parseCoinbaseCsv(text: string): GenericRow[] {
       row.quoteAsset = asset;
       row.quoteAmount = amount;
     } else if (type === "withdrawal") {
-      const m = note?.match(/(0x[a-fA-F0-9]{40}|[1-9A-HJ-NP-Za-km-z]{32,44})\s*$/);
+      const m = note?.match(ADDRESS_AT_END);
       row.counterparty = m ? m[1]! : null;
     }
     out.push(row);
   });
-  return out;
+  return { rows: out, skipped };
 }

@@ -1,6 +1,8 @@
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 
 export const cookieName = (workspaceId: string) => `ws_${workspaceId.replace(/-/g, "")}`;
+/** Separate cookie for the question-only client link, so it never grants owner access. */
+export const clientCookieName = (workspaceId: string) => `wc_${workspaceId.replace(/-/g, "")}`;
 
 export function newToken(): string {
   return randomBytes(32).toString("base64url");

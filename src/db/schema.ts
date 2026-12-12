@@ -9,7 +9,7 @@ const ts = (name: string) => timestamp(name, { withTimezone: true, mode: "date" 
 export const workspaceStatus = pgEnum("workspace_status", [
   "created", "fetching", "normalizing", "pricing", "classifying", "awaiting_answers", "computing", "ready_for_review", "approved", "error",
 ]);
-export const sourceKind = pgEnum("source_kind", ["evm_address", "solana_address", "csv_generic", "csv_coinbase"]);
+export const sourceKind = pgEnum("source_kind", ["evm_address", "solana_address", "csv_generic", "csv_coinbase", "bitcoin_address", "csv_exchange"]);
 export const direction = pgEnum("direction", ["in", "out"]);
 export const category = pgEnum("category", [
   "self_transfer", "buy", "sell", "swap", "wrap", "bridge", "lp_deposit", "lp_withdrawal", "stake_deposit", "stake_withdrawal",
@@ -37,6 +37,9 @@ export const workspaces = pgTable("workspaces", {
   leaseUntil: ts("lease_until"),
   approvedAt: ts("approved_at"),
   approvedReportVersion: integer("approved_report_version"),
+  /** Optional question-only link an accountant can send to their client. Hash only; the token is shown once. */
+  clientSecretHash: text("client_secret_hash"),
+  clientName: text("client_name"),
   createdAt: ts("created_at").notNull().defaultNow(),
   updatedAt: ts("updated_at").notNull().defaultNow(),
 });
@@ -48,6 +51,8 @@ export const sources = pgTable("sources", {
   chain: text("chain"),
   address: text("address"),
   label: text("label").notNull(),
+  /** csv_exchange only: which exchange layout the file was read as (see src/lib/ingest/csv). */
+  format: text("format"),
   fetchCursor: jsonb("fetch_cursor").notNull().default({}),
   fetchDone: boolean("fetch_done").notNull().default(false),
   createdAt: ts("created_at").notNull().defaultNow(),
@@ -174,6 +179,16 @@ export const taxEvents = pgTable("tax_events", {
   valueUsd: amount("value_usd"),
   incomeType: incomeType("income_type"),
 }, (t) => [index("te_ws_ver_idx").on(t.workspaceId, t.reportVersion)]);
+
+/** Broker Form 1099-DA lines the user uploaded, checked against our own disposals. Never changes tax results. */
+export const brokerForms = pgTable("broker_forms", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  workspaceId: uuid("workspace_id").notNull().references(() => workspaces.id, { onDelete: "cascade" }),
+  sourceId: uuid("source_id").references(() => sources.id, { onDelete: "set null" }),
+  broker: text("broker").notNull(),
+  lines: jsonb("lines").notNull(),
+  createdAt: ts("created_at").notNull().defaultNow(),
+}, (t) => [index("bf_ws_idx").on(t.workspaceId)]);
 
 export const priceCache = pgTable("price_cache", {
   assetKey: text("asset_key").notNull(),

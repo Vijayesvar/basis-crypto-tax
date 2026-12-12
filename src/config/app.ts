@@ -3,7 +3,7 @@ export const TAGLINE = "Your crypto taxes, reconciled by an agent. You answer th
 
 export const EVM_CHAINS = ["ethereum", "base", "arbitrum", "optimism", "polygon"] as const;
 export type EvmChain = (typeof EVM_CHAINS)[number];
-export const ALL_CHAINS = [...EVM_CHAINS, "solana"] as const;
+export const ALL_CHAINS = [...EVM_CHAINS, "solana", "bitcoin"] as const;
 export type Chain = (typeof ALL_CHAINS)[number];
 
 export const CHAIN_INFO: Record<Chain, { label: string; chainId?: number; explorerTx: string; nativeSymbol: string }> = {
@@ -13,6 +13,7 @@ export const CHAIN_INFO: Record<Chain, { label: string; chainId?: number; explor
   optimism: { label: "Optimism", chainId: 10, explorerTx: "https://optimistic.etherscan.io/tx/", nativeSymbol: "ETH" },
   polygon: { label: "Polygon", chainId: 137, explorerTx: "https://polygonscan.com/tx/", nativeSymbol: "POL" },
   solana: { label: "Solana", explorerTx: "https://solscan.io/tx/", nativeSymbol: "SOL" },
+  bitcoin: { label: "Bitcoin", explorerTx: "https://mempool.space/tx/", nativeSymbol: "BTC" },
 };
 
 export function explorerUrl(chain: string, txHash: string): string | null {
@@ -29,10 +30,16 @@ export function chainLabel(chain: string): string {
 export const PRICING = {
   label: "Launch pricing, pay when it's ready",
   pastYearsNote: "Past years: $149 per year of history.",
+  /** The free part: everything up to the final, approved downloads. */
+  free: {
+    title: "Free to connect, run and review",
+    body: "Add every wallet and exchange, let the agent reconcile them, answer its questions and see your gains, income and 1099-DA check on screen. Pay only when you're happy and want the final files.",
+    included: ["Unlimited wallets and exchange files", "Full reconciliation and questions", "Gains, income and 1099-DA check on screen", "Draft previews of every report"],
+  },
   tiers: [
-    { id: "starter", name: "Starter", price: 99, period: "yr", features: ["Up to 500 transactions"] },
-    { id: "defi", name: "DeFi", price: 299, period: "yr", features: ["Up to 5,000 transactions", "All chains", "Priority support"] },
-    { id: "heavy", name: "Heavy", price: 599, period: "yr", features: ["Up to 25,000 transactions"] },
+    { id: "starter", name: "Starter", price: 99, period: "yr", features: ["Up to 500 transactions", "Final Form 8949, income and audit files", "1099-DA check report"] },
+    { id: "defi", name: "DeFi", price: 299, period: "yr", features: ["Up to 5,000 transactions", "Everything in Starter", "All chains, Bitcoin and 9 exchanges", "Priority support"] },
+    { id: "heavy", name: "Heavy", price: 599, period: "yr", features: ["Up to 25,000 transactions", "Everything in DeFi", "Accountant client links"] },
   ],
 } as const;
 

@@ -45,4 +45,6 @@ export interface NormTx {
 /** Own addresses: key `${chain}:${address}` (EVM lowercased) -> sourceId */
 export type OwnMap = Map<string, string>;
 
-export const ownKey = (chain: string, address: string) => `${chain}:${chain === "solana" ? address : address.toLowerCase()}`;
+/** Solana and legacy Bitcoin addresses are case-sensitive base58; EVM and bech32 Bitcoin addresses are not. */
+export const ownKey = (chain: string, address: string) =>
+  `${chain}:${chain === "solana" || (chain === "bitcoin" && !/^bc1/i.test(address)) ? address : address.toLowerCase()}`;

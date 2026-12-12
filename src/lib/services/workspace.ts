@@ -8,11 +8,11 @@ import { auditLog, classifications, questions, rawTransactions, sources, taxEven
 import { EVM_CHAINS, explorerUrl, chainLabel } from "@/config/app";
 import { isFiat } from "@/config/assets";
 import { D, decOrNull, fmtAmount } from "@/lib/util/decimal";
-import { previousYear, prettyDate, reportDate, yearOf } from "@/lib/util/time";
+import { activeTaxYear, prettyDate, reportDate, yearOf } from "@/lib/util/time";
 import { hashToken, newToken } from "@/lib/security/workspaceAuth";
 import { detectAddressKind, looksLikeSecret, SECRET_MESSAGE, csvContainsSecret } from "@/lib/security/secretDetector";
-import { parseCoinbaseCsv } from "@/lib/ingest/csv/coinbase";
-import { parseGenericCsv } from "@/lib/ingest/csv/generic";
+import { isExtendedPublicKey, normalizeBitcoinAddress } from "@/lib/security/bitcoin";
+import { CSV_FORMATS, FORMAT_INFO, parseExchangeCsv, type CsvFormat } from "@/lib/ingest/csv";
 import { CsvFormatError } from "@/lib/ingest/csv/types";
 import Papa from "papaparse";
 import { CATEGORIES, CATEGORY_LABELS, defaultSettings, type Category, type DisposalEvent, type IncomeEvent, type Settings, type TaxEvent } from "@/lib/tax/types";
@@ -32,12 +32,13 @@ const DEMO = {
   metamask: "0xa11ce0000000000000000000000000000000000a",
   ledger: "0x1ed9e20000000000000000000000000000000002",
   phantom: "PhantomDemoWa11et1111111111111111111111111",
+  coldBtc: "bc1qvfshx6tnv3jk6mmrdakxgum5daexzem9cv7eq6",
 };
 
 // --- create / delete -------------------------------------------------------------
 export async function createWorkspace(db: DB, opts: { demo: boolean }): Promise<{ id: string; token: string }> {
   const token = newToken();
-  const taxYear = previousYear();
+  const taxYear = activeTaxYear();
   const [ws] = await db.insert(workspaces).values({
     secretHash: hashToken(token), taxYear, isDemo: opts.demo, settings: defaultSettings(taxYear),
   }).returning();
@@ -47,8 +48,12 @@ export async function createWorkspace(db: DB, opts: { demo: boolean }): Promise<
     await addAddressSources(db, ws!.id, { address: DEMO.metamask, label: "MetaMask", chains: ["ethereum", "base"] });
     await addAddressSources(db, ws!.id, { address: DEMO.ledger, label: "Ledger", chains: ["ethereum"] });
     await addAddressSources(db, ws!.id, { address: DEMO.phantom, label: "Phantom" });
+    await addAddressSources(db, ws!.id, { address: DEMO.coldBtc, label: "Cold storage" });
     const csv = fs.readFileSync(path.resolve(process.cwd(), "fixtures/csv/coinbase_demo.csv"), "utf8");
-    await uploadCsv(db, ws!.id, { kind: "csv_coinbase", label: "Coinbase", text: csv });
+    const cb = await uploadCsv(db, ws!.id, { format: "coinbase", label: "Coinbase", text: csv });
+    const form = fs.readFileSync(path.resolve(process.cwd(), "fixtures/csv/coinbase_1099da_demo.csv"), "utf8");
+    const { uploadBrokerForm } = await import("./broker");
+    await uploadBrokerForm(db, ws!, { broker: "Coinbase", sourceId: cb.sourceId, text: form });
     await startRun(db, ws!.id);
   }
   return { id: ws!.id, token };
@@ -68,10 +73,11 @@ export const AddSourceSchema = z.object({
 
 export async function addAddressSources(db: DB, workspaceId: string, input: z.infer<typeof AddSourceSchema>) {
   if (looksLikeSecret(input.address, "address") || (input.label && looksLikeSecret(input.label, "free_text"))) throw new UserError(SECRET_MESSAGE);
+  if (isExtendedPublicKey(input.address)) throw new UserError("That's an extended public key (xpub). For now, add the Bitcoin addresses themselves (bc1..., 1... or 3...). Support for xpubs is coming.");
   const kind = detectAddressKind(input.address);
-  if (!kind) throw new UserError("That doesn't look like an Ethereum-style address (0x followed by 40 characters) or a Solana address.");
+  if (!kind) throw new UserError("That doesn't look like a wallet address. We read Ethereum-style addresses (0x...), Bitcoin addresses (bc1..., 1..., 3...) and Solana addresses.");
   const existing = await db.select().from(sources).where(eq(sources.workspaceId, workspaceId));
-  const label = input.label?.trim() || (kind === "evm" ? `Wallet ${input.address.slice(0, 6)}` : `Solana ${input.address.slice(0, 4)}`);
+  const label = input.label?.trim() || (kind === "evm" ? `Wallet ${input.address.slice(0, 6)}` : kind === "bitcoin" ? `Bitcoin ${input.address.slice(0, 6)}` : `Solana ${input.address.slice(0, 4)}`);
   const rows: (typeof sources.$inferInsert)[] = [];
   if (kind === "evm") {
     const address = input.address.toLowerCase();
@@ -79,6 +85,9 @@ export async function addAddressSources(db: DB, workspaceId: string, input: z.in
       if (existing.some((s) => s.chain === chain && s.address === address)) continue;
       rows.push({ workspaceId, kind: "evm_address", chain, address, label });
     }
+  } else if (kind === "bitcoin") {
+    const address = normalizeBitcoinAddress(input.address);
+    if (!existing.some((s) => s.chain === "bitcoin" && s.address === address)) rows.push({ workspaceId, kind: "bitcoin_address", chain: "bitcoin", address, label });
   } else if (!existing.some((s) => s.chain === "solana" && s.address === input.address)) {
     rows.push({ workspaceId, kind: "solana_address", chain: "solana", address: input.address, label });
   }
@@ -87,25 +96,37 @@ export async function addAddressSources(db: DB, workspaceId: string, input: z.in
   return rows.length;
 }
 
-export async function uploadCsv(db: DB, workspaceId: string, input: { kind: "csv_coinbase" | "csv_generic"; label: string; text: string }) {
-  let rows;
+export const UploadFormatSchema = z.enum([...CSV_FORMATS, "auto"]);
+
+export async function uploadCsv(db: DB, workspaceId: string, input: { format: CsvFormat | "auto"; label: string; text: string }) {
+  // Check for secrets before parsing, so a pasted key never reaches an error message.
+  const flat = Papa.parse<Record<string, string>>(input.text, { header: true, skipEmptyLines: true }).data;
+  if (csvContainsSecret(flat)) throw new UserError(SECRET_MESSAGE);
+  let parsed;
   try {
-    rows = input.kind === "csv_coinbase" ? parseCoinbaseCsv(input.text) : parseGenericCsv(input.text);
+    parsed = parseExchangeCsv(input.text, input.format);
   } catch (e) {
     if (e instanceof CsvFormatError) throw new UserError(e.message);
     throw e;
   }
-  const flat = Papa.parse<Record<string, string>>(input.text, { header: true, skipEmptyLines: true }).data;
-  if (csvContainsSecret(flat)) throw new UserError(SECRET_MESSAGE);
-  if (!rows.length) throw new UserError("No usable rows found in that file.");
-  const [src] = await db.insert(sources).values({ workspaceId, kind: input.kind, label: input.label || (input.kind === "csv_coinbase" ? "Coinbase" : "Exchange CSV"), fetchDone: true }).returning();
+  const { rows, skipped, format } = parsed;
+  if (!rows.length) {
+    const why = Object.keys(skipped).length ? ` Rows we skipped: ${describeSkipped(skipped)}.` : "";
+    throw new UserError(`No crypto buys, sells, trades, transfers or rewards found in that file.${why}`);
+  }
+  const label = input.label || FORMAT_INFO[format].label;
+  const [src] = await db.insert(sources).values({ workspaceId, kind: "csv_exchange", format, label, fetchDone: true }).returning();
   for (let i = 0; i < rows.length; i += 300) {
     await db.insert(rawTransactions).values(rows.slice(i, i + 300).map((r) => ({
       workspaceId, sourceId: src!.id, chain: `exchange:${src!.id}`, txHash: `csvrow:${r.index}`, timestamp: new Date(r.timestamp), payloadKind: "csv_row", payload: r as unknown as Record<string, unknown>,
     })));
   }
-  await db.insert(auditLog).values({ workspaceId, actor: "user", action: "csv_uploaded", data: { kind: input.kind, rows: rows.length } });
-  return { sourceId: src!.id, rows: rows.length };
+  await db.insert(auditLog).values({ workspaceId, actor: "user", action: "csv_uploaded", data: { format, rows: rows.length, skipped } });
+  return { sourceId: src!.id, rows: rows.length, format, formatLabel: FORMAT_INFO[format].label, skipped, skippedSummary: describeSkipped(skipped) };
+}
+
+export function describeSkipped(skipped: Record<string, number>): string {
+  return Object.entries(skipped).sort((a, b) => b[1] - a[1]).map(([k, n]) => `${n} ${k}`).join(", ");
 }
 
 export async function removeSource(db: DB, workspaceId: string, sourceId: string) {
@@ -122,6 +143,29 @@ export async function startRun(db: DB, workspaceId: string) {
   await db.insert(auditLog).values({ workspaceId, actor: "user", action: "run_started", data: {} });
 }
 
+// --- client link (for accountants) --------------------------------------------------
+export const ClientLinkSchema = z.object({ clientName: z.string().trim().max(60).optional() });
+
+/** Creates (or replaces) the question-only link. The token is returned once and only its hash is stored. */
+export async function createClientLink(db: DB, ws: Workspace, input: z.infer<typeof ClientLinkSchema>) {
+  if (input.clientName && looksLikeSecret(input.clientName, "free_text")) throw new UserError(SECRET_MESSAGE);
+  const token = newToken();
+  await db.update(workspaces).set({ clientSecretHash: hashToken(token), clientName: input.clientName || null }).where(eq(workspaces.id, ws.id));
+  await db.insert(auditLog).values({ workspaceId: ws.id, actor: "user", action: "client_link_created", data: { replaced: Boolean(ws.clientSecretHash) } });
+  return { token };
+}
+
+export async function revokeClientLink(db: DB, ws: Workspace) {
+  await db.update(workspaces).set({ clientSecretHash: null }).where(eq(workspaces.id, ws.id));
+  await db.insert(auditLog).values({ workspaceId: ws.id, actor: "user", action: "client_link_revoked", data: {} });
+}
+
+/** What the client sees: questions only, plus enough context to know who asked. */
+export async function clientView(db: DB, ws: Workspace) {
+  const qs = await listQuestions(db, ws);
+  return { taxYear: ws.taxYear, clientName: ws.clientName, status: ws.status, questions: qs.map((q) => ({ id: q.id, kind: q.kind, prompt: q.prompt, options: q.options, answer: q.answer, tx: q.tx })) };
+}
+
 // --- status / counts -------------------------------------------------------------
 export async function workspaceStatus(db: DB, ws: Workspace) {
   const srcs = await db.select().from(sources).where(eq(sources.workspaceId, ws.id));
@@ -130,8 +174,8 @@ export async function workspaceStatus(db: DB, ws: Workspace) {
   const auto = [...cls.values()].filter((c) => c.source !== "user" && !c.provisional).length;
   return {
     id: ws.id, status: ws.status, taxYear: ws.taxYear, isDemo: ws.isDemo, progress: ws.progress, lastError: ws.lastError,
-    approvedAt: ws.approvedAt, reportVersion: ws.reportVersion,
-    sources: srcs.map((s) => ({ id: s.id, kind: s.kind, chain: s.chain, address: s.address, label: s.label, fetchDone: s.fetchDone })),
+    approvedAt: ws.approvedAt, reportVersion: ws.reportVersion, clientLink: { active: Boolean(ws.clientSecretHash), clientName: ws.clientName },
+    sources: srcs.map((s) => ({ id: s.id, kind: s.kind, format: s.format, chain: s.chain, address: s.address, label: s.label, fetchDone: s.fetchDone })),
     counts: { transactions: txs.length, autoClassified: auto, questionsWaiting: await openQuestionCount(db, ws.id) },
   };
 }
@@ -171,7 +215,7 @@ async function userClassify(db: DB, transactionId: string, category: Category, r
   });
 }
 
-export async function answerQuestion(db: DB, ws: Workspace, questionId: string, body: z.infer<typeof AnswerSchema>) {
+export async function answerQuestion(db: DB, ws: Workspace, questionId: string, body: z.infer<typeof AnswerSchema>, via: "owner" | "client_link" = "owner") {
   const [q] = await db.select().from(questions).where(and(eq(questions.id, questionId), eq(questions.workspaceId, ws.id)));
   if (!q) throw new UserError("Question not found.", 404);
   const opt = (q.options as QOption[]).find((o) => o.value === body.value);
@@ -219,7 +263,7 @@ export async function answerQuestion(db: DB, ws: Workspace, questionId: string, 
     }
   }
   await db.update(questions).set({ answer: { value: opt.value, label: opt.label, input, notSure: Boolean(opt.notSure) }, answeredAt: new Date() }).where(eq(questions.id, q.id));
-  await db.insert(auditLog).values({ workspaceId: ws.id, actor: "user", action: "question_answered", data: { questionId: q.id, kind: q.kind, value: opt.value } });
+  await db.insert(auditLog).values({ workspaceId: ws.id, actor: "user", action: "question_answered", data: { questionId: q.id, kind: q.kind, value: opt.value, via } });
 
   const open = await openQuestionCount(db, ws.id);
   if (next === "fetching") await setStatus(db, ws.id, "fetching", "", { approvedAt: null, approvedReportVersion: null });
@@ -249,7 +293,7 @@ export async function listTransactions(db: DB, ws: Workspace, opts: { q?: string
       answer: answerByTx.get(t.id) ?? null,
       wallets: [...new Set(t.movements.map((m) => labels[m.sourceId] ?? ""))].filter(Boolean),
       legs: t.movements.map((m) => ({ direction: m.direction, amount: fmtAmount(m.amount, 18), symbol: m.symbol, valueUsd: m.valueUsd?.toFixed(2) ?? null, wallet: labels[m.sourceId] ?? "", counterparty: m.counterparty, priceSource: m.priceSource })),
-      fee: t.feeAmount ? `${fmtAmount(t.feeAmount, 18)} ${t.chain === "solana" ? "SOL" : t.chain === "polygon" ? "POL" : t.chain.startsWith("exchange:") ? "" : "ETH"}`.trim() : null,
+      fee: t.feeAmount ? `${fmtAmount(t.feeAmount, 18)} ${t.chain === "solana" ? "SOL" : t.chain === "bitcoin" ? "BTC" : t.chain === "polygon" ? "POL" : t.chain.startsWith("exchange:") ? "" : "ETH"}`.trim() : null,
     };
   });
   if (opts.category) rows = rows.filter((r) => r.category === opts.category);
@@ -302,7 +346,7 @@ export async function updateSettings(db: DB, ws: Workspace, s: Settings) {
 }
 
 // --- review, approval, reports -------------------------------------------------------
-async function loadEvents(db: DB, ws: Workspace, version: number): Promise<TaxEvent[]> {
+export async function loadEvents(db: DB, ws: Workspace, version: number): Promise<TaxEvent[]> {
   const rows = await db.select().from(taxEvents).where(and(eq(taxEvents.workspaceId, ws.id), eq(taxEvents.reportVersion, version)));
   return rows.map((r) => r.kind === "disposal"
     ? ({
@@ -316,7 +360,7 @@ async function loadEvents(db: DB, ws: Workspace, version: number): Promise<TaxEv
       } satisfies IncomeEvent));
 }
 
-function reportVersionFor(ws: Workspace): number {
+export function reportVersionFor(ws: Workspace): number {
   return ws.status === "approved" && ws.approvedReportVersion ? ws.approvedReportVersion : ws.reportVersion;
 }
 
@@ -374,7 +418,7 @@ export async function approve(db: DB, ws: Workspace) {
   await db.insert(auditLog).values({ workspaceId: ws.id, actor: "user", action: "approved", data: { reportVersion: ws.reportVersion, acknowledged: "I reviewed these results. I understand this is software output, not tax advice." } });
 }
 
-export async function buildReport(db: DB, ws: Workspace, type: "form8949" | "income" | "audit" | "summary"): Promise<{ filename: string; body: string; contentType: string }> {
+export async function buildReport(db: DB, ws: Workspace, type: "form8949" | "income" | "audit" | "summary" | "reconciliation"): Promise<{ filename: string; body: string; contentType: string }> {
   const settings = settingsOf(ws);
   const version = reportVersionFor(ws);
   const draft = ws.status !== "approved";
@@ -383,9 +427,12 @@ export async function buildReport(db: DB, ws: Workspace, type: "form8949" | "inc
   const { labels } = await loadSources(db, ws.id);
   const txRows = await db.select({ id: transactions.id, txHash: transactions.txHash, chain: transactions.chain }).from(transactions).where(eq(transactions.workspaceId, ws.id));
   const hashOf = new Map(txRows.map((t) => [t.id, t.chain.startsWith("exchange:") ? "" : t.txHash]));
-  const ctx = { draft, timezone: settings.timezone, walletLabel: (id: string) => labels[id] ?? "", txHash: (id: string) => hashOf.get(id) ?? "" };
+  const { checkBrokerForms, reconciliationReport } = await import("./broker");
+  const { reportingByTx } = await checkBrokerForms(db, ws);
+  const ctx = { draft, timezone: settings.timezone, walletLabel: (id: string) => labels[id] ?? "", txHash: (id: string) => hashOf.get(id) ?? "", reportingFor: (id: string) => reportingByTx.get(id) };
   const y = settings.taxYear;
   const suffix = draft ? "_DRAFT" : "";
+  if (type === "reconciliation") return { filename: `form1099da_check_${y}${suffix}.csv`, body: await reconciliationReport(db, ws, draft), contentType: "text/csv" };
   if (type === "form8949") return { filename: `form8949_${y}${suffix}.csv`, body: form8949Csv(events, ctx), contentType: "text/csv" };
   if (type === "income") return { filename: `income_${y}${suffix}.csv`, body: incomeCsv(events, ctx), contentType: "text/csv" };
   if (type === "summary") {

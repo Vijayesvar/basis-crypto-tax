@@ -43,8 +43,8 @@ describe("demo workspace pipeline (M8)", () => {
     const db = await getDb();
     const txs = await db.select().from(transactions).where(eq(transactions.workspaceId, id));
     const movs = await db.select().from(movements).where(eq(movements.workspaceId, id));
-    // 11 EVM hashes + 1 Base bridge-in + 3 Solana + 6 Coinbase rows (one hash is shared by MetaMask and Ledger)
-    expect(txs.length).toBe(21);
+    // 11 EVM hashes + 1 Base bridge-in + 3 Solana + 1 Bitcoin + 8 Coinbase rows (one hash is shared by MetaMask and Ledger)
+    expect(txs.length).toBe(24);
     expect(movs.length).toBeGreaterThan(20);
     const wrap = txs.find((t) => t.methodName === "deposit");
     expect(wrap).toBeDefined();
@@ -62,6 +62,9 @@ describe("demo workspace pipeline (M8)", () => {
     const cats = [...cls.values()].map((c) => c.category);
     for (const c of ["self_transfer", "swap", "wrap", "stake_deposit", "spam", "fee_only", "buy", "sell", "income_staking"]) expect(cats).toContain(c);
     expect([...cls.values()].some((c) => c.source === "llm")).toBe(true);
+    const btc = txs.find((t) => t.chain === "bitcoin")!;
+    expect(cls.get(btc.id)!.category).toBe("self_transfer");
+    expect((cls.get(btc.id)!.details as { pairTransactionId?: string }).pairTransactionId).toBeTruthy();
     const all = await db.select().from(classifications);
     expect(all.length).toBeGreaterThanOrEqual(txs.length);
   });
@@ -129,5 +132,36 @@ describe("demo workspace pipeline (M8)", () => {
     await deleteWorkspace(db, id);
     expect(await db.select().from(sources).where(eq(sources.workspaceId, id))).toHaveLength(0);
     expect(await db.select().from(transactions).where(eq(transactions.workspaceId, id))).toHaveLength(0);
+  });
+});
+
+describe("demo Form 1099-DA check", () => {
+  it("matches the Coinbase 1099-DA sale, flags the missing basis, and puts it in box H", async () => {
+    resetDbForTests();
+    const db = await getDb();
+    const { id } = await createWorkspace(db, { demo: true });
+    for (let round = 0; round < 4; round++) {
+      await runUntilStops(id);
+      const qs = (await listQuestions(db, await ws(id))).filter((q) => !q.answer);
+      if (!qs.length) break;
+      for (const q of qs) await answerQuestion(db, await ws(id), q.id, { value: (q.options.find((o) => o.notSure) ?? q.options[0]!).value });
+    }
+    await runUntilStops(id);
+    const { checkBrokerForms } = await import("@/lib/services/broker");
+    const { forms } = await checkBrokerForms(db, await ws(id));
+    expect(forms).toHaveLength(1);
+    const [line] = forms[0]!.result.lines;
+    expect(line!.status).toBe("basis_missing");
+    expect(line!.ours!.proceeds).toBe("3880.50");
+    expect(line!.reporting).toBe("basis_not_reported");
+    const D = (await import("decimal.js")).default;
+    expect(new D(forms[0]!.result.totals.overstatement).toFixed(2)).toBe(new D("3880.50").minus(line!.ours!.gain).toFixed(2));
+    const f8949 = (await buildReport(db, await ws(id), "form8949")).body;
+    const ethLines = f8949.split("\r\n").filter((l) => l.includes("06/12/2025") && l.includes(" ETH"));
+    expect(ethLines.length).toBeGreaterThan(0);
+    for (const l of ethLines) expect(l.startsWith("I,H,")).toBe(true);
+    expect(f8949.split("\r\n").some((l) => l.startsWith("I,I,"))).toBe(true);
+    const recon = (await buildReport(db, await ws(id), "reconciliation")).body;
+    expect(recon).toContain("Basis not reported");
   });
 });

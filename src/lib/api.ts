@@ -3,7 +3,7 @@ import { eq } from "drizzle-orm";
 import { ZodError, type ZodType } from "zod";
 import { getDb, type DB } from "@/db/client";
 import { workspaces } from "@/db/schema";
-import { cookieName, cookieOptions, tokenMatches } from "@/lib/security/workspaceAuth";
+import { clientCookieName, cookieName, cookieOptions, tokenMatches } from "@/lib/security/workspaceAuth";
 import { UserError } from "@/lib/services/workspace";
 import type { Workspace } from "@/lib/services/data";
 import { log } from "@/lib/util/log";
@@ -18,6 +18,18 @@ type Handler = (args: { req: NextRequest; db: DB; ws: Workspace; params: Record<
 
 /** Every /api/w/:id route needs the workspace cookie, or ?k= on first visit (which then sets the cookie). */
 export function withWorkspace(handler: Handler) {
+  return withAccess("owner", handler);
+}
+
+/**
+ * /api/c/:id routes use the client link: a second token that only allows reading and answering questions.
+ * Revoking the link (clientSecretHash = null) shuts these routes immediately.
+ */
+export function withClient(handler: Handler) {
+  return withAccess("client", handler);
+}
+
+function withAccess(kind: "owner" | "client", handler: Handler) {
   return async (req: NextRequest, ctx: Ctx) => {
     const params = await ctx.params;
     const id = params.id ?? "";
@@ -27,10 +39,14 @@ export function withWorkspace(handler: Handler) {
       const [ws] = await db.select().from(workspaces).where(eq(workspaces.id, id));
       if (!ws) return fail("Workspace not found.", 404);
       const fromQuery = req.nextUrl.searchParams.get("k");
-      const token = req.cookies.get(cookieName(id))?.value ?? fromQuery;
-      if (!tokenMatches(token, ws.secretHash)) return fail("You don't have access to this workspace. Open it with your private link.", 401);
+      const name = kind === "owner" ? cookieName(id) : clientCookieName(id);
+      const token = req.cookies.get(name)?.value ?? fromQuery;
+      const hash = kind === "owner" ? ws.secretHash : ws.clientSecretHash;
+      if (!hash || !tokenMatches(token, hash)) {
+        return fail(kind === "owner" ? "You don't have access to this workspace. Open it with your private link." : "This link isn't active. Ask your accountant for a new one.", 401);
+      }
       const res = await handler({ req, db, ws, params });
-      if (fromQuery && token === fromQuery && res instanceof NextResponse) res.cookies.set(cookieName(id), fromQuery, cookieOptions);
+      if (fromQuery && token === fromQuery && res instanceof NextResponse) res.cookies.set(name, fromQuery, cookieOptions);
       return res;
     } catch (e) {
       return handleError(e);

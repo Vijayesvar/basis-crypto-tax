@@ -9,9 +9,9 @@ import { cn } from "@/lib/util/cn";
 const LINKS = [
   { href: "/#product", label: "Product" },
   { href: "/#how", label: "How it works" },
-  { href: "/#security", label: "Security" },
+  { href: "/#1099-da", label: "1099-DA" },
+  { href: "/#accountants", label: "Accountants" },
   { href: "/#pricing", label: "Pricing" },
-  { href: "/#faq", label: "FAQ" },
 ];
 
 export function SiteNav() {

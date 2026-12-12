@@ -2,6 +2,8 @@
 import Link from "next/link";
 import { useRef, useState } from "react";
 import { EVM_CHAINS, chainLabel } from "@/config/app";
+import { CSV_FORMAT_LABELS, CSV_FORMATS, type CsvFormat } from "@/config/exchanges";
+import { BrokerForms } from "./BrokerForms";
 import { ArrowRight, FileUp, Play, RotateCcw, Trash2, Wallet } from "lucide-react";
 import { Badge, Button, buttonStyles, Card, CardHeader, Input, Label, Notice, Progress, Select } from "@/components/ui";
 import { PageHeader } from "./Shell";
@@ -10,9 +12,12 @@ import { useWorkspace } from "./WorkspaceContext";
 
 const STAGES = ["fetching", "normalizing", "pricing", "classifying", "computing"];
 
-function detect(v: string): "evm" | "solana" | null {
+/** Quick client-side hint only. The server checks Bitcoin checksums and rejects anything that looks like a key. */
+function detect(v: string): "evm" | "solana" | "bitcoin" | "xpub" | null {
   const s = v.trim();
   if (/^0x[a-fA-F0-9]{40}$/.test(s)) return "evm";
+  if (/^(xpub|ypub|zpub)/i.test(s)) return "xpub";
+  if (/^bc1[02-9ac-hj-np-z]{11,71}$/i.test(s) || /^[13][1-9A-HJ-NP-Za-km-z]{25,34}$/.test(s)) return "bitcoin";
   if (s.length >= 32 && s.length <= 44 && /^[1-9A-HJ-NP-Za-km-z]+$/.test(s)) return "solana";
   return null;
 }
@@ -103,10 +108,10 @@ export function Overview({ id }: { id: string }) {
               <ul className="divide-y divide-line">
                 {ws.sources.map((s) => (
                   <li key={s.id} className="flex items-center gap-3 px-6 py-3.5 text-sm">
-                    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-subtle text-[13px] font-semibold text-ink-2 ring-1 ring-line">{s.address ? (s.chain ?? "?").slice(0, 2).toUpperCase() : "CSV"}</span>
+                    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-subtle text-[13px] font-semibold text-ink-2 ring-1 ring-line">{s.address ? (s.chain === "bitcoin" ? "BTC" : (s.chain ?? "?").slice(0, 2).toUpperCase()) : "CSV"}</span>
                     <div className="min-w-0 flex-1">
                       <p className="font-medium">{s.label}</p>
-                      <p className="truncate font-mono text-xs text-faint">{s.address ? `${s.chain ? chainLabel(s.chain) : ""} · ${s.address}` : s.kind === "csv_coinbase" ? "Coinbase CSV" : "CSV upload"}</p>
+                      <p className="truncate font-mono text-xs text-faint">{s.address ? `${s.chain ? chainLabel(s.chain) : ""} · ${s.address}` : sourceKindLabel(s.kind, s.format)}</p>
                     </div>
                     {s.fetchDone ? <Badge tone="accent" dot>Read</Badge> : <Badge tone="warn" dot>Not read yet</Badge>}
                     {!running && <Button size="sm" variant="ghost" className="h-9 w-9 px-0" aria-label={`Remove ${s.label}`} onClick={() => act(() => api(`/api/w/${id}/sources/${s.id}`, { method: "DELETE" }))}><Trash2 className="h-4 w-4 text-faint" /></Button>}
@@ -116,6 +121,7 @@ export function Overview({ id }: { id: string }) {
             )}
           </Card>
           {msg && <Notice tone={msg.tone}>{msg.text}</Notice>}
+          <BrokerForms id={id} sources={ws.sources} disabled={running} />
         </div>
 
         <div className="space-y-6">
@@ -164,8 +170,8 @@ function AddWallet({ id, disabled, onDone, onError }: { id: string; disabled: bo
       <form onSubmit={submit} className="space-y-4 p-6">
         <div className="space-y-1">
           <Label htmlFor="addr">Address</Label>
-          <Input id="addr" value={address} onChange={(e) => setAddress(e.target.value)} placeholder="0x... or a Solana address" autoComplete="off" spellCheck={false} />
-          {address && <p className="text-xs text-muted">{kind === "evm" ? "EVM address" : kind === "solana" ? "Solana address" : "Not a wallet address yet"}</p>}
+          <Input id="addr" value={address} onChange={(e) => setAddress(e.target.value)} placeholder="0x..., bc1... or a Solana address" autoComplete="off" spellCheck={false} />
+          {address && <p className="text-xs text-muted">{kind === "evm" ? "EVM address" : kind === "solana" ? "Solana address" : kind === "bitcoin" ? "Bitcoin address. Add each address you've used, including change addresses if you know them." : kind === "xpub" ? "Extended public keys aren't supported yet. Add the Bitcoin addresses themselves." : "Not a wallet address yet"}</p>}
         </div>
         <div className="space-y-1">
           <Label htmlFor="lbl">Name (optional)</Label>
@@ -190,8 +196,13 @@ function AddWallet({ id, disabled, onDone, onError }: { id: string; disabled: bo
   );
 }
 
+function sourceKindLabel(kind: string, format: string | null): string {
+  if (format && format in CSV_FORMAT_LABELS) return `${CSV_FORMAT_LABELS[format as CsvFormat].label} CSV`;
+  return kind === "csv_coinbase" ? "Coinbase CSV" : "CSV upload";
+}
+
 function UploadCsv({ id, disabled, onDone, onError }: { id: string; disabled: boolean; onDone: (t: string) => void; onError: (t: string) => void }) {
-  const [kind, setKind] = useState("csv_coinbase");
+  const [format, setFormat] = useState<CsvFormat | "auto">("auto");
   const [busy, setBusy] = useState(false);
   const file = useRef<HTMLInputElement>(null);
 
@@ -201,13 +212,13 @@ function UploadCsv({ id, disabled, onDone, onError }: { id: string; disabled: bo
     if (!f) return onError("Choose a CSV file first.");
     const fd = new FormData();
     fd.set("file", f);
-    fd.set("kind", kind);
+    fd.set("format", format);
     fd.set("label", f.name.replace(/\.csv$/i, ""));
     setBusy(true);
     try {
-      const r = await api<{ rows: number }>(`/api/w/${id}/upload`, { method: "POST", body: fd });
+      const r = await api<{ rows: number; formatLabel: string; skippedSummary: string }>(`/api/w/${id}/upload`, { method: "POST", body: fd });
       if (file.current) file.current.value = "";
-      onDone(`Read ${r.rows} rows from ${f.name}.`);
+      onDone(`Read ${r.rows} rows from ${f.name} as ${r.formatLabel}.${r.skippedSummary ? ` Skipped rows that don't change your crypto: ${r.skippedSummary}.` : ""}`);
     } catch (e) {
       onError(e instanceof Error ? e.message : "Upload failed.");
     } finally {
@@ -217,14 +228,15 @@ function UploadCsv({ id, disabled, onDone, onError }: { id: string; disabled: bo
 
   return (
     <Card>
-      <CardHeader title="Upload an exchange CSV" description="Coinbase history or our generic template. Max 10 MB." />
+      <CardHeader title="Upload an exchange CSV" description="Drop in the raw export. We recognize the exchange from the file. Max 10 MB." />
       <form onSubmit={submit} className="space-y-4 p-6">
         <div className="space-y-1">
           <Label htmlFor="csvkind">Format</Label>
-          <Select id="csvkind" value={kind} onChange={(e) => setKind(e.target.value)} className="w-full">
-            <option value="csv_coinbase">Coinbase transaction history</option>
-            <option value="csv_generic">Generic template</option>
+          <Select id="csvkind" value={format} onChange={(e) => setFormat(e.target.value as CsvFormat | "auto")} className="w-full">
+            <option value="auto">Detect automatically</option>
+            {CSV_FORMATS.map((f) => <option key={f} value={f}>{CSV_FORMAT_LABELS[f].label}</option>)}
           </Select>
+          <p className="text-xs leading-relaxed text-muted">{format === "auto" ? "Works with Coinbase, Kraken, Gemini, Robinhood, Crypto.com, Binance.US, Cash App, Bitstamp and Uphold exports." : CSV_FORMAT_LABELS[format].howTo}</p>
         </div>
         <input ref={file} type="file" accept=".csv,text/csv" aria-label="CSV file" className="block w-full rounded-lg border border-dashed border-line-strong bg-subtle/50 p-3 text-sm text-muted file:mr-3 file:rounded-md file:border-0 file:bg-surface file:px-3 file:py-1.5 file:text-sm file:font-medium file:text-ink file:shadow-card file:ring-1 file:ring-line" />
         <Button type="submit" variant="secondary" disabled={disabled || busy} className="w-full"><FileUp className="h-4 w-4" />{busy ? "Uploading..." : "Upload"}</Button>

@@ -1,6 +1,7 @@
 """
 Generates the Demo Mode dataset in fixtures/ (Section 17 of the build spec).
-Fictional user: MetaMask on Ethereum + Base, Ledger on Ethereum, Phantom on Solana, a Coinbase CSV.
+Fictional user: MetaMask on Ethereum + Base, Ledger on Ethereum, Phantom on Solana, a Bitcoin cold-storage address,
+a Coinbase CSV and the Coinbase Form 1099-DA for the year.
 All wallet addresses below are made-up patterns. Contract addresses are the real, verified ones
 from src/lib/classify/registry.ts and src/config/assets.ts.
 
@@ -28,6 +29,10 @@ CB_SOL = "CoinbaseHotWa11et11111111111111111111111111"
 JUP_POOL = "JupPoo1DemoAccount11111111111111111111111111"
 BONK_SENDER = "BonkishSender11111111111111111111111111111"
 BONK_MINT = "BonkishDemoMint1111111111111111111111111111"
+
+# A valid bech32 address whose witness program is the ASCII text "basisdemocoldstorage" (made up, holds nothing).
+COLD_BTC = "bc1qvfshx6tnv3jk6mmrdakxgum5daexzem9cv7eq6"
+CB_BTC = "bc1qcoinbasedemohotwallet0000000000000000"
 
 UNI_ROUTER = "0x3fc91a3afd70395cd496c647d5a6cc9d4b2b7fad"
 ACROSS = "0x5c7bcd6e7de5423a257d81b442095a1a6ced35c5"
@@ -167,9 +172,29 @@ cb-003,2025-06-12 14:00:00 UTC,Sell,ETH,-1.5,USD,$2600.00,$3900.00,$3880.50,$19.
 cb-004,2025-07-01 12:00:00 UTC,Buy,SOL,10,USD,$150.00,$1500.00,$1509.00,$9.00,Bought 10 SOL for 1509.00 USD
 cb-005,2025-07-02 09:00:00 UTC,Send,SOL,-10,USD,$152.00,,,,Sent 10 SOL to PhantomDemoWa11et1111111111111111111111111
 cb-006,2025-08-01 00:00:00 UTC,Staking Income,SOL,0.05,USD,$170.00,$8.50,$8.50,$0.00,
+cb-007,2025-03-03 16:00:00 UTC,Buy,BTC,0.05,USD,$90000.00,$4500.00,$4524.99,$24.99,Bought 0.05 BTC for 4524.99 USD
+cb-008,2025-03-05 11:00:00 UTC,Send,BTC,-0.05,USD,$88000.00,,,,Sent 0.05 BTC to bc1qvfshx6tnv3jk6mmrdakxgum5daexzem9cv7eq6
 """
 with open(os.path.join(ROOT, "csv", "coinbase_demo.csv"), "w", newline="\n") as f:
     f.write(csv)
+
+# Coinbase withdrawal lands in Bitcoin cold storage (matched to the CSV Send row)
+bitcoin = [{
+    "txid": "b7c0" + "0" * 59 + "1",
+    "fee": 10000,
+    "status": {"confirmed": True, "block_time": ts("2025-03-05 11:20")},
+    "vin": [{"prevout": {"scriptpubkey_address": CB_BTC, "value": 120000000}}],
+    "vout": [{"scriptpubkey_address": COLD_BTC, "value": 5000000}, {"scriptpubkey_address": CB_BTC, "value": 114990000}],
+}]
+os.makedirs(os.path.join(ROOT, "bitcoin"), exist_ok=True)
+dump(f"bitcoin/{COLD_BTC}.json", bitcoin)
+
+# What Coinbase reported on Form 1099-DA for 2025: gross proceeds only, no basis (basis reporting starts with 2026 sales).
+form_1099da = """Description,Units,Date acquired,Date sold or disposed,Proceeds,Cost or other basis,Basis reported to IRS
+Ethereum (ETH),1.5,,06/12/2025,3880.50,,No
+"""
+with open(os.path.join(ROOT, "csv", "coinbase_1099da_demo.csv"), "w", newline="\n") as f:
+    f.write(form_1099da)
 
 eth_prices = {
     "2024-11-04 15:30": "2400", "2025-01-15 10:00": "3300", "2025-01-15 10:05": "3300", "2025-01-20 09:00": "3200",
@@ -189,6 +214,7 @@ prices = {
     f"solana:{USDC_SOL}": usdc_pts,
     "coingecko:solana": [[ts(k), v] for k, v in sol_prices.items()],
     f"base:{BASED_TOKEN}": [[ts("2025-04-02 16:00"), "0.85"]],
+    "coingecko:bitcoin": [[ts("2025-03-03 16:00"), "90000"], [ts("2025-03-05 11:00"), "88000"], [ts("2025-03-05 11:20"), "88000"]],
 }
 dump("prices/demo.json", prices)
 

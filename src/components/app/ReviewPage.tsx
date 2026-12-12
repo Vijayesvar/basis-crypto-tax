@@ -5,6 +5,7 @@ import { DISCLAIMER } from "@/config/app";
 import { AlertTriangle, ArrowRight, CheckCircle2, Download, FileJson, FileSpreadsheet } from "lucide-react";
 import { Badge, Button, buttonStyles, Card, CardHeader, Notice } from "@/components/ui";
 import { PageHeader, PageSkeleton } from "./Shell";
+import { BrokerCheck } from "./BrokerCheck";
 import { api, isRunning, usd } from "./client";
 import { useWorkspace } from "./WorkspaceContext";
 
@@ -99,10 +100,12 @@ export function ReviewPage({ id }: { id: string }) {
         )}
       </Card>
 
+      <BrokerCheck id={id} />
+
       <Card>
-        <CardHeader title="Downloads" description={approved ? "Final reports for your records and your accountant." : "Downloads before approval are marked DRAFT."} />
-        <div className="grid gap-3 p-6 sm:grid-cols-2 lg:grid-cols-4">
-          {[["form8949", "Form 8949 data", "CSV"], ["income", "Income summary", "CSV"], ["audit", "Audit trail", "CSV"], ["summary", "Summary", "JSON"]].map(([t, l, f]) => (
+        <CardHeader title="Downloads" description={approved ? "Final reports for your records and your accountant. Final downloads are free during early access." : "Preview everything now. Drafts are marked DRAFT until you approve, so nothing gets filed by accident. Forgot a wallet? Add it, run again and approve the new version."} />
+        <div className="grid gap-3 p-6 sm:grid-cols-2 lg:grid-cols-5">
+          {[["form8949", "Form 8949 data", "CSV"], ["income", "Income summary", "CSV"], ["audit", "Audit trail", "CSV"], ["reconciliation", "1099-DA check", "CSV"], ["summary", "Summary", "JSON"]].map(([t, l, f]) => (
             <a key={t} href={`/api/w/${id}/reports/${t}`} download className="group flex items-center gap-3 rounded-lg border border-line p-3.5 transition-colors hover:border-line-strong hover:bg-subtle/60">
               <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-subtle ring-1 ring-line">{f === "JSON" ? <FileJson className="h-4 w-4 text-muted" /> : <FileSpreadsheet className="h-4 w-4 text-muted" />}</span>
               <span className="min-w-0 flex-1"><span className="block text-sm font-medium">{l}</span><span className="text-xs text-faint">{f}{approved ? "" : " · Draft"}</span></span>

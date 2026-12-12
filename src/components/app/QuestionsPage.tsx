@@ -7,8 +7,8 @@ import { PageHeader, PageSkeleton } from "./Shell";
 import { api, usd } from "./client";
 import { useWorkspace } from "./WorkspaceContext";
 
-interface Opt { value: string; label: string; input?: "address" | "usd" | "usd_optional" | "date_usd"; notSure?: boolean; explain?: string }
-interface Q {
+export interface Opt { value: string; label: string; input?: "address" | "usd" | "usd_optional" | "date_usd"; notSure?: boolean; explain?: string }
+export interface Q {
   id: string; kind: string; prompt: string; options: Opt[]; answer: { label: string; notSure?: boolean } | null;
   tx: { date: string; chain: string; explorer: string | null; legs: { direction: string; amount: string; symbol: string; valueUsd: string | null }[] } | null;
 }
@@ -43,7 +43,7 @@ export function QuestionsPage({ id }: { id: string }) {
           <Link href={`/w/${id}/review`} className={buttonStyles({ className: "mt-6" })}>Go to review<ArrowRight className="h-4 w-4" /></Link>
         </Card>
       )}
-      {open.map((q, i) => <QuestionCard key={q.id} id={id} q={q} first={i === 0} onAnswered={async () => { await load(); await refresh(); }} />)}
+      {open.map((q, i) => <QuestionCard key={q.id} answerUrl={`/api/w/${id}/questions/${q.id}`} q={q} first={i === 0} onAnswered={async () => { await load(); await refresh(); }} />)}
       {done.length > 0 && (
         <div>
           <Button variant="ghost" size="sm" onClick={() => setShowAnswered(!showAnswered)}>{showAnswered ? "Hide" : "Show"} {done.length} answered</Button>
@@ -64,7 +64,7 @@ export function QuestionsPage({ id }: { id: string }) {
   );
 }
 
-function QuestionCard({ id, q, first, onAnswered }: { id: string; q: Q; first: boolean; onAnswered: () => Promise<void> }) {
+export function QuestionCard({ answerUrl, q, first, onAnswered }: { answerUrl: string; q: Q; first: boolean; onAnswered: () => Promise<void> }) {
   const [choice, setChoice] = useState<string>("");
   const [input, setInput] = useState<{ address?: string; usd?: string; date?: string }>({});
   const [busy, setBusy] = useState(false);
@@ -78,7 +78,7 @@ function QuestionCard({ id, q, first, onAnswered }: { id: string; q: Q; first: b
     setError(null);
     const clean = Object.fromEntries(Object.entries(input).filter(([, v]) => v && v.trim())) as typeof input;
     try {
-      await api(`/api/w/${id}/questions/${q.id}`, { method: "POST", json: { value: opt.value, input: Object.keys(clean).length ? clean : undefined } });
+      await api(answerUrl, { method: "POST", json: { value: opt.value, input: Object.keys(clean).length ? clean : undefined } });
       await onAnswered();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Couldn't save that answer.");

@@ -41,12 +41,12 @@ Set `MOCK_PROVIDERS=false` and fill in `.env.local` (all variables are in `.env.
 | `ALCHEMY_API_KEY` | Base and Optimism history. Etherscan's free plan doesn't cover them |
 | `HELIUS_API_KEY` | Solana history |
 
-Prices come from DeFiLlama, which needs no key. `/app` shows which keys are missing.
+Prices come from DeFiLlama, and Bitcoin history from mempool.space's Esplora API. Neither needs a key. Set `BITCOIN_API_URL` to use another Esplora server (for example your own). `/app` shows which keys are missing.
 
 ## Deploy (Vercel + Neon)
 
 1. Create a Neon Postgres database and copy its connection string.
-2. Run the migration once:
+2. Run the migrations (again after every release that adds one in `drizzle/`):
 
    ```powershell
    $env:DATABASE_URL = "<neon url>"; pnpm db:migrate

@@ -69,9 +69,10 @@ describe("Solana (BUILD_SPEC 18.3)", () => {
 describe("CSV parsers (BUILD_SPEC 18.3)", () => {
   it("Coinbase fixture maps to the generic types", () => {
     const rows = parseCoinbaseCsv(fs.readFileSync("fixtures/csv/coinbase_demo.csv", "utf8"));
-    expect(rows.map((r) => r.type)).toEqual(["buy", "withdrawal", "sell", "buy", "withdrawal", "income"]);
+    expect(rows.map((r) => r.type)).toEqual(["buy", "withdrawal", "sell", "buy", "withdrawal", "income", "buy", "withdrawal"]);
     expect(rows[0]!).toMatchObject({ asset: "ETH", amount: "3", quoteAsset: "USD", quoteAmount: "7200", feeAmount: "29.99" });
     expect(rows[1]!.counterparty).toBe(ME);
+    expect(rows[7]!).toMatchObject({ asset: "BTC", amount: "0.05", counterparty: "bc1qvfshx6tnv3jk6mmrdakxgum5daexzem9cv7eq6" });
     expect(rows[5]!.subtype).toBe("staking");
   });
 

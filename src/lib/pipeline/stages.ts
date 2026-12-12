@@ -9,9 +9,10 @@ import { D, cents, type Dec } from "@/lib/util/decimal";
 import { hourBucket, toUnix, yearOf } from "@/lib/util/time";
 import { log } from "@/lib/util/log";
 import { getProviders, type Providers } from "@/lib/providers";
-import type { EvmCursor, RawRow, SolanaCursor } from "@/lib/providers/types";
+import type { BitcoinCursor, EvmCursor, RawRow, SolanaCursor } from "@/lib/providers/types";
 import { normalizeEvm } from "@/lib/normalize/evm";
 import { normalizeSolana } from "@/lib/normalize/solana";
+import { normalizeBitcoin } from "@/lib/normalize/bitcoin";
 import { normalizeCsv } from "@/lib/normalize/csv";
 import type { NormTx } from "@/lib/normalize/types";
 import type { GenericRow } from "@/lib/ingest/csv/types";
@@ -44,12 +45,13 @@ export async function stageFetch(db: DB, ws: Workspace, deadline: number): Promi
   const srcs = await db.select().from(sources).where(eq(sources.workspaceId, ws.id));
   const pending = srcs.filter((s) => !s.fetchDone);
   for (const s of pending) {
-    let cursor = s.fetchCursor as EvmCursor & SolanaCursor;
+    let cursor = s.fetchCursor as EvmCursor & SolanaCursor & BitcoinCursor;
     let done = false;
     while (!done && Date.now() < deadline) {
-      let page: { rows: RawRow[]; cursor: EvmCursor & SolanaCursor; done: boolean };
+      let page: { rows: RawRow[]; cursor: EvmCursor & SolanaCursor & BitcoinCursor; done: boolean };
       if (s.kind === "evm_address") page = await p.evm(s.chain!).fetchPage(s.chain!, s.address!, cursor, deadline);
       else if (s.kind === "solana_address") page = await p.solana.fetchPage(s.address!, cursor, deadline);
+      else if (s.kind === "bitcoin_address") page = await p.bitcoin.fetchPage(s.address!, cursor, deadline);
       else page = { rows: [], cursor, done: true };
       for (const c of chunk(page.rows, 300)) {
         await db.insert(rawTransactions).values(c.map((r) => ({
@@ -71,7 +73,7 @@ export async function stageFetch(db: DB, ws: Workspace, deadline: number): Promi
 export async function stageNormalize(db: DB, ws: Workspace): Promise<StageResult> {
   const { rows: srcs, own } = await loadSources(db, ws.id);
   const raws = await db.select().from(rawTransactions).where(eq(rawTransactions.workspaceId, ws.id));
-  const byKind = { evm: [] as RawRow[], sol: [] as RawRow[] };
+  const byKind = { evm: [] as RawRow[], sol: [] as RawRow[], btc: [] as RawRow[] };
   const csvBySource = new Map<string, GenericRow[]>();
   const kindOf = new Map(srcs.map((s) => [s.id, s.kind]));
   for (const r of raws) {
@@ -79,12 +81,13 @@ export async function stageNormalize(db: DB, ws: Workspace): Promise<StageResult
     const row: RawRow = { chain: r.chain, txHash: r.txHash, timestamp: r.timestamp, payloadKind: r.payloadKind, payload: r.payload as Record<string, unknown> };
     if (k === "evm_address") byKind.evm.push(row);
     else if (k === "solana_address") byKind.sol.push(row);
+    else if (k === "bitcoin_address") byKind.btc.push(row);
     else {
       if (!csvBySource.has(r.sourceId)) csvBySource.set(r.sourceId, []);
       csvBySource.get(r.sourceId)!.push(r.payload as unknown as GenericRow);
     }
   }
-  const norm: NormTx[] = [...normalizeEvm(byKind.evm, own), ...normalizeSolana(byKind.sol, own)];
+  const norm: NormTx[] = [...normalizeEvm(byKind.evm, own), ...normalizeSolana(byKind.sol, own), ...normalizeBitcoin(byKind.btc, own)];
   for (const [sid, rows] of csvBySource) norm.push(...normalizeCsv(rows.sort((a, b) => a.index - b.index), sid));
 
   // Contract names and method names (cached forever per chain/address).

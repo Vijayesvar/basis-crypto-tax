@@ -13,7 +13,8 @@ export interface WsStatus {
   approvedAt: string | null;
   reportVersion: number;
   setupProblems: string[];
-  sources: { id: string; kind: string; chain: string | null; address: string | null; label: string; fetchDone: boolean }[];
+  sources: { id: string; kind: string; format: string | null; chain: string | null; address: string | null; label: string; fetchDone: boolean }[];
+  clientLink: { active: boolean; clientName: string | null };
   counts: { transactions: number; autoClassified: number; questionsWaiting: number };
 }
 

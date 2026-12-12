@@ -3,8 +3,8 @@ import { APP_NAME } from "@/config/app";
 import { Logo } from "@/components/Logo";
 
 const COLS = [
-  { title: "Product", links: [["How it works", "/#how"], ["Security", "/#security"], ["Pricing", "/#pricing"], ["Try the demo", "/app?demo=1"]] },
-  { title: "Resources", links: [["FAQ", "/#faq"], ["CSV template", "/template.csv"], ["Join waitlist", "/#waitlist"]] },
+  { title: "Product", links: [["How it works", "/#how"], ["1099-DA check", "/#1099-da"], ["For accountants", "/#accountants"], ["Security", "/#security"], ["Pricing", "/#pricing"], ["Try the demo", "/app?demo=1"]] },
+  { title: "Resources", links: [["FAQ", "/#faq"], ["CSV template", "/template.csv"], ["1099-DA template", "/1099da-template.csv"], ["Join waitlist", "/#waitlist"]] },
   { title: "Legal", links: [["Privacy", "/privacy"], ["Terms", "/terms"]] },
 ];
 

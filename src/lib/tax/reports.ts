@@ -5,7 +5,7 @@
  */
 import Papa from "papaparse";
 import { DISCLAIMER } from "@/config/app";
-import { boxFor, FORM_8949_NOTE } from "@/config/form8949";
+import { boxFor, FORM_8949_NOTE, type Reporting1099 } from "@/config/form8949";
 import { D, type Dec, cents, fmtAmount } from "@/lib/util/decimal";
 import { reportDate } from "@/lib/util/time";
 import type { DisposalEvent, IncomeEvent, TaxEvent } from "./types";
@@ -63,6 +63,8 @@ export interface ReportContext {
   timezone: string;
   walletLabel: (sourceId: string) => string;
   txHash: (txId: string) => string;
+  /** How a sale was reported to the IRS, from a matched Form 1099-DA. Unmatched sales default to "not reported". */
+  reportingFor?: (txId: string) => Reporting1099 | undefined;
 }
 
 export function form8949Csv(events: TaxEvent[], ctx: ReportContext): string {
@@ -75,7 +77,7 @@ export function form8949Csv(events: TaxEvent[], ctx: ReportContext): string {
     const r = roundedLine(e);
     tp = tp.plus(r.proceeds); tb = tb.plus(r.basis); tg = tg.plus(r.gain);
     rows.push([
-      e.term === "short" ? "I" : "II", boxFor(e.term), `${fmtAmount(e.amount, 18).replace(/,/g, "")} ${e.symbol}${e.isFee ? " (network fee)" : ""}${e.basisUnknown ? " (cost unknown)" : ""}`,
+      e.term === "short" ? "I" : "II", boxFor(e.term, ctx.reportingFor?.(e.transactionId)), `${fmtAmount(e.amount, 18).replace(/,/g, "")} ${e.symbol}${e.isFee ? " (network fee)" : ""}${e.basisUnknown ? " (cost unknown)" : ""}`,
       reportDate(e.acquiredAt, ctx.timezone), reportDate(e.disposedAt, ctx.timezone), r.proceeds.toFixed(2), r.basis.toFixed(2), "", "", r.gain.toFixed(2),
       ctx.walletLabel(e.sourceId), ctx.txHash(e.transactionId),
     ]);
@@ -107,5 +109,20 @@ export function auditCsv(rows: AuditRow[], draft: boolean): string {
     ...preamble(draft),
     ["Date", "Chain", "Tx hash", "Wallet(s)", "Legs", "Category", "Decided by", "Confidence", "Reasoning", "Answer given", "Tax effect"],
     ...rows.map((r) => [r.date, r.chain, r.txHash, r.wallets, r.legs, r.category, r.decidedBy, r.confidence, r.reasoning, r.answer, r.effect]),
+  ]);
+}
+
+export interface ReconCsvLine {
+  broker: string; asset: string; units: string; dateSold: string; brokerProceeds: string; brokerBasis: string; brokerGain: string;
+  ourProceeds: string; ourBasis: string; ourGain: string; gap: string; box: string; status: string; note: string;
+}
+
+export function reconciliationCsv(lines: ReconCsvLine[], draft: boolean): string {
+  return toCsv([
+    ...preamble(draft),
+    ["Checks each Form 1099-DA line against your records. It does not change your results."],
+    [],
+    ["Broker", "Asset", "Units", "Date sold", "1099-DA proceeds", "1099-DA basis", "Gain implied by 1099-DA", "Your proceeds", "Your basis", "Your gain or loss", "Difference in gain", "Form 8949 box", "Status", "Note"],
+    ...lines.map((l) => [l.broker, l.asset, l.units, l.dateSold, l.brokerProceeds, l.brokerBasis, l.brokerGain, l.ourProceeds, l.ourBasis, l.ourGain, l.gap, l.box, l.status, l.note]),
   ]);
 }

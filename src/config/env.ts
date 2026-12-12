@@ -11,6 +11,8 @@ export const env = {
   get alchemyKey() { return process.env.ALCHEMY_API_KEY || ""; },
   get heliusKey() { return process.env.HELIUS_API_KEY || ""; },
   get heliusBaseUrl() { return process.env.HELIUS_BASE_URL || "https://api-mainnet.helius-rpc.com"; },
+  /** Esplora-compatible Bitcoin API. Keyless. */
+  get bitcoinApiUrl() { return process.env.BITCOIN_API_URL || "https://mempool.space/api"; },
   get stripePreorderLink() { return process.env.STRIPE_PREORDER_LINK || ""; },
   evmProviderFor(chain: string): "etherscan" | "alchemy" {
     const explicit = process.env[`EVM_PROVIDER_${chain.toUpperCase()}`];

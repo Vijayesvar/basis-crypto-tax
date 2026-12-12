@@ -1,6 +1,7 @@
 "use client";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
+import { Check, Copy, Link2, Send } from "lucide-react";
 import { Button, Card, CardHeader, Input, Label, Notice, Select } from "@/components/ui";
 import { PageHeader, PageSkeleton } from "./Shell";
 import { api } from "./client";
@@ -82,6 +83,8 @@ export function SettingsPage({ id }: { id: string }) {
       </div>
       </Card>
 
+      <ClientLinkCard id={id} />
+
       <Card className="border-bad/25 p-6">
         <h2 className="text-[15px] font-semibold text-bad">Delete workspace</h2>
         <p className="mt-1 text-sm text-muted">Deletes every wallet, upload, answer and report in this workspace. This can&apos;t be undone.</p>
@@ -115,5 +118,71 @@ function Toggle({ label, help, value, onChange }: { label: string; help: string;
         <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all ${value ? "left-[22px]" : "left-0.5"}`} />
       </button>
     </Row>
+  );
+}
+
+/**
+ * For accountants: a second, question-only link to send to the client. The full link is shown once,
+ * right after it's made, because only a hash is stored.
+ */
+function ClientLinkCard({ id }: { id: string }) {
+  const { ws, refresh } = useWorkspace();
+  const [name, setName] = useState("");
+  const [link, setLink] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const active = ws?.clientLink.active ?? false;
+
+  async function create() {
+    setBusy(true); setError(null); setCopied(false);
+    try {
+      const r = await api<{ token: string }>(`/api/w/${id}/client-link`, { method: "POST", json: { clientName: name.trim() || undefined } });
+      setLink(`${window.location.origin}/c/${id}?k=${r.token}`);
+      await refresh();
+    } catch (e) { setError(e instanceof Error ? e.message : "Couldn't create the link."); } finally { setBusy(false); }
+  }
+  async function revoke() {
+    setBusy(true); setError(null);
+    try { await api(`/api/w/${id}/client-link`, { method: "DELETE" }); setLink(null); await refresh(); }
+    catch (e) { setError(e instanceof Error ? e.message : "Couldn't turn off the link."); } finally { setBusy(false); }
+  }
+  async function copy() {
+    if (!link) return;
+    await navigator.clipboard.writeText(link);
+    setCopied(true);
+  }
+
+  return (
+    <Card>
+      <CardHeader
+        title={<span className="flex items-center gap-2"><Link2 className="h-4 w-4 text-muted" />Client link<span className="rounded-full bg-accent-soft px-2 py-0.5 text-[11px] font-medium text-accent-ink">For accountants</span></span>}
+        description="Send your client a link that shows only the open questions. They answer on their phone; you keep the transactions, totals and reports. Anyone with the link can answer, so send it only to your client."
+      />
+      <div className="space-y-4 p-6">
+        {link ? (
+          <div className="space-y-3">
+            <p className="text-sm font-medium">Copy this link now. For your client&apos;s safety we only show it once.</p>
+            <div className="flex gap-2">
+              <Input readOnly value={link} className="font-mono text-xs" onFocus={(e) => e.currentTarget.select()} aria-label="Client link" />
+              <Button variant="secondary" onClick={copy}>{copied ? <><Check className="h-4 w-4" />Copied</> : <><Copy className="h-4 w-4" />Copy</>}</Button>
+            </div>
+          </div>
+        ) : active ? (
+          <Notice tone="accent">A client link is active{ws?.clientLink.clientName ? ` for ${ws.clientLink.clientName}` : ""}. Make a new one to replace it, or turn it off.</Notice>
+        ) : null}
+        {!link && (
+          <div className="space-y-1.5">
+            <Label htmlFor="client-name">Client&apos;s first name (optional, shown in the greeting)</Label>
+            <Input id="client-name" value={name} maxLength={60} onChange={(e) => setName(e.target.value)} placeholder="Alex" autoComplete="off" />
+          </div>
+        )}
+        {error && <Notice tone="bad">{error}</Notice>}
+        <div className="flex flex-wrap gap-2">
+          {!link && <Button onClick={create} disabled={busy}><Send className="h-4 w-4" />{active ? "Make a new link" : "Create client link"}</Button>}
+          {(active || link) && <Button variant="secondary" onClick={revoke} disabled={busy}>Turn off link</Button>}
+        </div>
+      </div>
+    </Card>
   );
 }

@@ -1,7 +1,7 @@
 import { fail, withWorkspace } from "@/lib/api";
 import { buildReport } from "@/lib/services/workspace";
 
-const TYPES = ["form8949", "income", "audit", "summary"] as const;
+const TYPES = ["form8949", "income", "audit", "summary", "reconciliation"] as const;
 
 export const GET = withWorkspace(async ({ db, ws, params }) => {
   const type = params.type as (typeof TYPES)[number];

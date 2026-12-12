@@ -58,3 +58,21 @@ export interface LlmClassifier {
   /** Returns the raw tool input from the model. Validation happens in src/lib/classify/llm.ts. */
   classify(items: LlmBatchItem[], model: string): Promise<unknown>;
 }
+
+export interface BitcoinCursor {
+  /** Last confirmed txid seen; the next page starts after it. */
+  lastSeen?: string;
+}
+
+export interface BitcoinProvider {
+  fetchPage(address: string, cursor: BitcoinCursor, deadline: number): Promise<FetchPage<BitcoinCursor>>;
+}
+
+/** Compact Bitcoin transaction we store as a raw row. Values are satoshis as strings. */
+export interface BtcTxPayload {
+  txid: string;
+  time: number;
+  fee: string;
+  vin: { a: string | null; v: string }[];
+  vout: { a: string | null; v: string }[];
+}
